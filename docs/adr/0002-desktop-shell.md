@@ -12,6 +12,11 @@ The app is a web front end that should feel like a native desktop terminal, with
 - The JS bridge exposes only `get_token`, `minimize`, `toggle_maximize`, `close`. All data goes over HTTP so the API can move to a server later unchanged.
 - Tabs are front-end components (dnd-kit), not separate webviews. Elements with `.pywebview-drag-region` move the window; `easy_drag` is off so clicks on tabs don't drag the window.
 
+## Findings on Arch / Hyprland (Wayland, Intel UHD 620, WebKitGTK 2.54)
+- Mouse unresponsive in the window: the launcher now sets `WEBKIT_DISABLE_DMABUF_RENDERER=1` by default (`--dmabuf` keeps the renderer). Works when maximized.
+- Tiled to half screen, the page looked mis-scaled and clicks missed: `min_size` (900x560) was larger than the tile, so GTK drew at its minimum size inside a smaller area. Fixed by lowering `min_size` to 480x360. Rule: keep `min_size` well below half a laptop screen.
+- Troubleshooting flags: `--x11` (XWayland), `--framed` (normal frame). Pass via `make desktop ARGS="..."`.
+
 ## To verify on Arch (manual, not possible from the build sandbox)
 - Window opens frameless with no white flash; dragging the empty title-bar area moves it; double-click maximizes and restores.
 - Minimize, maximize/restore and close buttons work; the icon matches the state.
