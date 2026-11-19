@@ -24,11 +24,11 @@ api: ## API only, no token, auto-reload
 web: ## Vite dev server only
 	cd frontend && npm run dev
 
-desktop: build ## Desktop app on the production build
-	$(PY) desktop/launcher.py
+desktop: build ## Desktop app on the production build (extra flags: ARGS="--x11 --framed")
+	$(PY) desktop/launcher.py $(ARGS)
 
 desktop-dev: ## Desktop app with hot reload (starts Vite if it isn't running)
-	$(PY) desktop/launcher.py --dev --debug
+	$(PY) desktop/launcher.py --dev --debug $(ARGS)
 
 build: ## Production build of the front end
 	cd frontend && npm run build

@@ -8,6 +8,7 @@ Usage (or `make desktop` / `make desktop-dev`):
 from __future__ import annotations
 
 import argparse
+import os
 import secrets
 import socket
 import subprocess
@@ -75,6 +76,19 @@ class Bridge:
             self._window.destroy()
 
 
+def configure_webkit(*, x11: bool, dmabuf: bool) -> None:
+    """Environment for GTK/WebKitGTK. Must run before the window starts (GTK loads lazily).
+
+    Values already set in the user's environment win, so they can override from the shell.
+    """
+    if not dmabuf:
+        # WebKitGTK's DMABUF renderer can leave the page unrepainted or ignoring the pointer
+        # on Wayland compositors (seen on Hyprland). Many WebKitGTK apps ship with it off.
+        os.environ.setdefault("WEBKIT_DISABLE_DMABUF_RENDERER", "1")
+    if x11:
+        os.environ["GDK_BACKEND"] = "x11"
+
+
 def free_port() -> int:
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -133,7 +147,20 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Market Terminal desktop app")
     parser.add_argument("--dev", action="store_true", help="load the Vite dev server")
     parser.add_argument("--debug", action="store_true", help="enable the web inspector")
+    parser.add_argument(
+        "--x11", action="store_true", help="run through XWayland instead of native Wayland"
+    )
+    parser.add_argument(
+        "--framed", action="store_true", help="normal window frame (troubleshooting)"
+    )
+    parser.add_argument(
+        "--dmabuf",
+        action="store_true",
+        help="keep WebKit's DMABUF renderer (off by default: it breaks repaint/input on some "
+        "Wayland setups)",
+    )
     args = parser.parse_args()
+    configure_webkit(x11=args.x11, dmabuf=args.dmabuf)
 
     if not args.dev and not (DIST / "index.html").exists():
         sys.exit("frontend/dist is missing: run `make build` first (or use --dev)")
@@ -150,7 +177,7 @@ def main() -> None:
         "Market Terminal",
         VITE_URL if args.dev else f"http://127.0.0.1:{port}/",
         js_api=bridge,
-        frameless=True,
+        frameless=not args.framed,
         easy_drag=False,  # only elements marked .pywebview-drag-region move the window
         width=1440,
         height=900,
