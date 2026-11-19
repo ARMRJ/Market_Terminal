@@ -1,0 +1,116 @@
+# Market Terminal
+
+Personal Bloomberg-style market data web app. Status: phase 1 (desktop shell) built; manual check on Arch pending. See Roadmap.
+
+## Commands
+Run `make help`. Main ones: `make install`, `make dev` (browser at http://127.0.0.1:5173), `make desktop`, `make desktop-dev`, `make test`, `make lint`, `make format`.
+- Backend venv: `backend/.venv`, created with `--system-site-packages` (pywebview needs system PyGObject). pip + `pyproject.toml`, not uv (uv isn't installed here).
+- Front end: npm (no pnpm). In the Claude Code sandbox, npm needs `npm_config_cache=$TMPDIR/npm-cache`.
+- Before finishing any change: `make lint` and `make test` must pass.
+
+## Stack (details and rationale in docs/adr/)
+- **Backend:** Python 3.12+, FastAPI, Pydantic v2, pydantic-settings (`MT_` env prefix). Planned: DuckDB (+ Parquet) behind repository classes, Polars, httpx, APScheduler. pytest, ruff, pyright.
+- **Front end:** Vite, React 19, strict TypeScript, Tailwind v4 with shadcn/ui conventions (`components.json`, `cn()` in `src/lib/utils.ts`), cmdk command bar, dnd-kit tab strip, Zustand. Planned: AG Grid Community (MON), ECharts (G), TanStack Query, dockview, openapi-typescript client. Biome, Vitest.
+- **Desktop:** pywebview, GTK backend, frameless window (`desktop/launcher.py`).
+
+## Repo layout
+```
+backend/src/market_terminal/   app.py (factory + token middleware), config.py, api/
+                               planned: domain/, adapters/, store/, ingest/, services/
+backend/tests/
+frontend/src/shell/            title bar + tabs, command bar, workspace, status bar, shortcuts, API client
+frontend/src/screens/          registry.ts; one folder per function (mon/, g/), each registers itself
+desktop/launcher.py            starts API thread, opens the window, JS bridge
+docs/adr/                      architecture decision records
+```
+
+## Visual direction: institutional, modern, sleek
+References: Koyfin, current TradingView, Linear. Dark neutral greys (not pure black), 1px borders, no heavy shadows. Inter for UI, JetBrains Mono with tabular figures (`.num` class) for every number. One accent (blue), muted green/red for up/down. Dense, small type, strict alignment. Subtle motion only. All colours and fonts are tokens in `frontend/src/index.css` (`@theme`); never hard-code colours in components. AG Grid and ECharts themes must read the same tokens.
+
+## Goals
+- Web front end, Bloomberg-style (dense panels, keyboard-driven command bar), run as a desktop app through pywebview.
+- Chrome-style tabs: open, close, reorder, rename; each tab is an independent workspace (its own panels, symbols, layout) saved and restored on restart.
+- Delayed data is acceptable for now; real-time may come later.
+- Scalable later; data providers must be easy to swap.
+- Scope: equities, macro/rates, crypto, options, and official sources (Statistics Canada, ECB, Bank of Canada).
+- Later: import the user's own trade history from broker Excel exports (portfolio, positions, P&L views).
+
+## Screens (opened from the command bar by typing the mnemonic)
+Each screen opens inside the current tab as a panel; a tab can hold several panels.
+- Command syntax (decided): Bloomberg order, arguments then function: `AAPL MSFT G`. Function first (`G AAPL`) also works. Typing any letter outside an input opens the command bar; Ctrl+K too.
+- Screen registry: each screen calls `registerScreen({ mnemonic, title, description, component })` and is imported in `frontend/src/screens/index.ts`. The command bar and workspace only read the registry; a new screen touches nothing else.
+- Shortcuts: Ctrl+T new tab, Ctrl+W close, Ctrl+Tab / Ctrl+Shift+Tab or Ctrl+PgDn/PgUp switch, Ctrl+1..8 jump, Ctrl+9 last; double-click a tab to rename; middle-click closes.
+
+### MON: market monitor
+- A ticker tracker: a table of symbols the user adds and removes, showing last price, change, % change, volume and time of last update (delayed is fine for now).
+- Mixed asset classes in one list (equities, crypto, rates, FX, indices); sortable columns, colour for up/down.
+- Refreshes on a timer from our API, which reads from our store (see ingest/serve split). Refresh interval is a setting, so a streaming path can replace polling later.
+- Watchlists are saved per tab/workspace and can be named and reloaded.
+- Clicking a row can open G for that symbol.
+
+### G: graph
+- Plots multiple time series against each other on one chart. Any series from any source can be mixed (e.g. a stock vs a Bank of Canada rate vs a crypto pair vs a Statistics Canada series).
+- Needs: dual/multiple y-axes, rebase-to-100 and % change views, log scale, date range selector, and derived series (spread, ratio, difference between two series).
+- Series come through the generic `get_series` contract using our own series ids, so G never knows which provider or frequency produced them. The API aligns series of different frequencies (daily prices vs monthly macro) by resampling, with the method shown to the user.
+- Chart settings (series list, axes, range) are saved per panel and restored with the tab.
+- Charting: Apache ECharts (multiple y-axes, dataZoom, log scale); confirm in phase 3. Downsample long histories (LTTB) before plotting.
+
+## Architecture principles
+- Ingest and serve are separate. Scheduled ingest jobs write to our own store; the API reads only from our store. No provider calls on user requests.
+- Our own schema and storage are the source of truth. Start with Parquet + DuckDB or Postgres (TimescaleDB if time-series load grows).
+- A data contract of our own (`get_quote`, `get_history`, `get_fundamentals`, `get_news`, `get_series`, `get_option_chain`) with our own field names. UI and API never see vendor field names.
+- One adapter per provider implements the contract. The provider used for each data type is chosen in config.
+- Modular monolith first: one codebase, clean module boundaries. Split into services only when needed.
+- The UI talks only to our API and never knows which vendor supplied data.
+- Cache between adapters and store to absorb rate limits.
+- Shell: pywebview opens a native window around the web UI. The backend is a local FastAPI server started alongside it. The UI uses plain HTTP (and later WebSocket) so the API can move to a remote server without front-end changes. Avoid depending on the pywebview JS bridge for data; use it only for native things (window controls, file dialogs).
+- Tabs are implemented in the front end (tab strip in HTML/JS), not as separate webviews. Tab/workspace state is serialized to JSON and persisted by the backend. For a Chrome look, use a frameless window with a custom title bar holding the tab strip; test this on Linux first (needs a GTK/WebKit or Qt backend; frameless/drag behaviour varies by platform).
+- Leave room for a streaming path later; do not build it yet.
+- Contract-first: the FastAPI OpenAPI schema is the source of truth; generate the TS client from it (openapi-typescript) once real endpoints exist. `frontend/src/shell/api.ts` is the stopgap.
+- Series ids (decided): our own, provider-independent, `CLASS:CODE`, e.g. `EQ:AAPL`, `CRYPTO:BTC-USD`, `MACRO:CA.CPI`, `RATE:CA.POLICY`. A `series_registry` table maps each id to provider, provider code, frequency and currency. Swapping a provider = changing a registry row.
+- Local API security: bound to 127.0.0.1 only; every `/api` request needs the per-session token in header `X-MT-Token` (generated by the launcher, handed to the page via the JS bridge). Never weaken this; tests and `make dev` run with no token set.
+
+## Broker trade import (planned, not built yet)
+- Same adapter pattern as market data: one parser per broker/export format (Polars `read_excel`) that maps rows into our own `Trade` schema (date, symbol, side, quantity, price, fees, currency, account, broker trade id). The rest of the app never sees broker column names.
+- Imports must be idempotent: dedupe on broker trade id, or on a hash of the row when none exists, so re-importing an overlapping sheet never double-counts.
+- Keep the original uploaded file untouched alongside the parsed rows, and record which file each trade came from, so a bad parse can be re-run.
+- Positions, cost basis and P&L are derived from the trades table, not stored as inputs. Handle splits, multi-currency (CAD/USD) and fees explicitly.
+- Trade data is private: stored locally, never sent to external services, never committed to git (gitignore the import folder and the database).
+- Design the store now so a `trades` table can be added without reshaping market-data tables.
+
+## Data sources
+- OpenBB Open Data Platform (`pip install openbb`, `openbb-api`) is an optional adapter for fast prototyping across many sources. It is not the foundation and must be removable without touching anything else. OpenBB Workspace (its UI) is not part of the open-source platform as far as we checked.
+- Official macro sources are called directly through their own adapters: Bank of Canada (Valet API), ECB (SDMX data API), Statistics Canada (Web Data Service).
+- Licensing: many free equity/crypto sources (e.g. yfinance) are scraped or not licensed for redistribution. Fine for personal use. If other people ever use the app, we need commercial licenses (e.g. Polygon, Databento, IEX).
+
+## Data correctness and reliability (apply from the first adapter)
+- Every stored value carries its source and an as-of timestamp, and the UI shows them. Never show stale data silently.
+- Store timestamps in UTC, display local. Use exchange calendars (`exchange_calendars`) so market holidays aren't treated as missing data.
+- Macro data gets revised: keep release date separate from reference period; decide latest-only vs all vintages before the StatCan/ECB adapters.
+- Corporate actions (splits, dividends, ticker changes): decide adjusted vs raw prices before MON/P&L.
+- One base currency (CAD) and one FX source for conversions.
+- Check free-source coverage of the actual symbols (TSX, options) before building screens on them.
+- Back up the database and imported broker files. Add a health screen showing each provider's last successful ingest and errors.
+- Keyboard-first everywhere. Offer a colour-blind palette option (blue/orange) for up/down.
+
+## Roadmap (each phase has a done-check)
+0. Foundations: repo, venv + Vite, Makefile, CI, ADRs. **Done.**
+1. Shell spike: frameless pywebview window, Chrome-style tabs, command bar with screen registry, status bar. **Built; manual check on Arch pending** (see docs/adr/0002).
+2. Walking skeleton: Bank of Canada adapter → ingest → DuckDB → `/api/series` → G plots one series. Done when it renders end to end and adapter tests pass offline.
+3. G complete: multiple series and axes, alignment, rebase/% change/log, spread/ratio; ECB and StatCan adapters.
+4. MON: equity/crypto adapter (OpenBB or direct), AG Grid watchlist, polling, row click opens G.
+5. Workspaces: persist and restore tabs and panels through the backend (state already has a `version` field).
+6. Broker import: parser for the user's broker, idempotent import, positions and P&L.
+7. Packaging: PyInstaller build.
+
+## Open questions
+- Options data: chains are large and free data is weak; decide the source early.
+- Not yet verified: OpenBB's fetcher pipeline internals. Read one provider (e.g. yfinance) in a scratch clone before relying on it.
+- Write down the ~5 questions the terminal should answer each morning; they set the order of work after phase 3.
+
+## Conventions
+- Never import OpenBB or any vendor SDK outside its adapter module.
+- Do not commit API keys; use environment variables or an untracked config file.
+- Do not commit broker exports or the trades database.
+- Work on short-lived branches off `main`, small commits, conventional commit messages. Record significant decisions as a new ADR in `docs/adr/`.
+- Tests on core logic (stores, parsers, adapters, alignment, P&L); adapters are tested offline with recorded fixtures, never against live APIs.

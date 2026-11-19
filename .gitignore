@@ -1,0 +1,32 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Node
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Secrets and local config
+.env
+.env.*
+!.env.example
+
+# Private data: market store, broker exports, trades (never commit)
+data/
+imports/
+*.duckdb
+*.duckdb.wal
+*.parquet
+
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store
+
+# Local Claude Code settings
+.claude/settings.local.json

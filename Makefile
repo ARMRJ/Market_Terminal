@@ -1,0 +1,51 @@
+# Market Terminal: common commands. Run `make help` for the list.
+
+VENV := backend/.venv
+PY   := $(VENV)/bin/python
+BIN  := $(VENV)/bin
+API_PORT := 8765
+
+.PHONY: help install dev api web desktop desktop-dev build test lint format typecheck
+
+help:
+	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
+
+install: ## Create the Python venv (with system GTK bindings) and install all dependencies
+	test -d $(VENV) || /usr/bin/python3 -m venv --system-site-packages $(VENV)
+	$(PY) -m pip install -e "backend[dev]"
+	cd frontend && npm install
+
+dev: ## Browser dev: API with reload + Vite, open http://127.0.0.1:5173
+	trap 'kill 0' EXIT; $(MAKE) api & $(MAKE) web & wait
+
+api: ## API only, no token, auto-reload
+	$(BIN)/uvicorn market_terminal.app:create_app --factory --reload --app-dir backend/src --port $(API_PORT)
+
+web: ## Vite dev server only
+	cd frontend && npm run dev
+
+desktop: build ## Desktop app on the production build
+	$(PY) desktop/launcher.py
+
+desktop-dev: ## Desktop app on the Vite dev server (run `make web` in another terminal)
+	$(PY) desktop/launcher.py --dev --debug
+
+build: ## Production build of the front end
+	cd frontend && npm run build
+
+test: ## All tests
+	cd backend && .venv/bin/pytest -q
+	cd frontend && npm test
+
+lint: ## Lint and format checks, plus type checks
+	cd backend && .venv/bin/ruff check . ../desktop && .venv/bin/ruff format --check . ../desktop
+	cd frontend && npm run lint
+	$(MAKE) typecheck
+
+typecheck: ## Type checks only
+	cd backend && .venv/bin/pyright
+	cd frontend && npm run typecheck
+
+format: ## Auto-format everything
+	cd backend && .venv/bin/ruff check --fix . ../desktop && .venv/bin/ruff format . ../desktop
+	cd frontend && npm run format
