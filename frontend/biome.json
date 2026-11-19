@@ -7,7 +7,16 @@
   },
   "files": {
     "ignoreUnknown": false,
-    "includes": ["**", "!dist", "!node_modules", "!public", "!src/assets", "!src/App.css"]
+    "includes": [
+      "**",
+      "!dist",
+      "!node_modules",
+      "!public",
+      "!src/assets",
+      "!src/App.css",
+      "!openapi.json",
+      "!src/api/schema.d.ts"
+    ]
   },
   "formatter": {
     "enabled": true,

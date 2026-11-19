@@ -1,0 +1,215 @@
+"""DuckDB-backed store for series, observations and ingest runs.
+
+The rest of the app only talks to this class, so moving to Postgres/TimescaleDB later is
+contained here. All timestamps are UTC; DuckDB stores them without a zone.
+"""
+
+from __future__ import annotations
+
+import threading
+from collections.abc import Iterable
+from datetime import UTC, date, datetime
+from importlib import resources
+from pathlib import Path
+
+import duckdb
+
+from market_terminal.domain.models import IngestRun, Observation, SeriesDef
+
+MIGRATIONS_PACKAGE = "market_terminal.store.migrations"
+
+
+class StoreLockedError(RuntimeError):
+    """Another process (usually the running app) has the database open for writing."""
+
+
+def _to_db(ts: datetime) -> datetime:
+    return ts.astimezone(UTC).replace(tzinfo=None)
+
+
+def _from_db(ts: datetime) -> datetime:
+    return ts.replace(tzinfo=UTC)
+
+
+class SeriesStore:
+    def __init__(self, path: Path | str) -> None:
+        """Open (and migrate) the store. `":memory:"` gives a throwaway store for tests."""
+        if isinstance(path, Path):
+            path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            self._conn = duckdb.connect(str(path))
+        except duckdb.IOException as exc:
+            if "lock" in str(exc).lower():
+                raise StoreLockedError(
+                    f"{path} is in use by another process. Close the app (or `make dev`) "
+                    "first, or refresh from inside the app."
+                ) from exc
+            raise
+        # One connection shared by the API and the scheduler thread: serialise access.
+        self._lock = threading.Lock()
+        self._migrate()
+
+    def close(self) -> None:
+        with self._lock:
+            self._conn.close()
+
+    # -- schema -------------------------------------------------------------------------
+
+    def _migrate(self) -> None:
+        with self._lock:
+            self._conn.execute("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER)")
+            row = self._conn.execute("SELECT max(version) FROM schema_version").fetchone()
+            current = (row[0] if row else None) or 0
+            files = sorted(
+                (
+                    f
+                    for f in resources.files(MIGRATIONS_PACKAGE).iterdir()
+                    if f.name.endswith(".sql")
+                ),
+                key=lambda f: f.name,
+            )
+            for file in files:
+                version = int(file.name.split("_", 1)[0])
+                if version <= current:
+                    continue
+                self._conn.execute("BEGIN")
+                self._conn.execute(file.read_text())
+                self._conn.execute("INSERT INTO schema_version VALUES (?)", [version])
+                self._conn.execute("COMMIT")
+
+    # -- registry -----------------------------------------------------------------------
+
+    def upsert_series(self, series: SeriesDef) -> None:
+        with self._lock:
+            self._conn.execute(
+                """
+                INSERT INTO series_registry VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (series_id) DO UPDATE SET
+                    provider = excluded.provider, provider_code = excluded.provider_code,
+                    title = excluded.title, unit = excluded.unit,
+                    frequency = excluded.frequency, description = excluded.description
+                """,
+                [
+                    series.series_id,
+                    series.provider,
+                    series.provider_code,
+                    series.title,
+                    series.unit,
+                    series.frequency,
+                    series.description,
+                ],
+            )
+
+    def list_series(self) -> list[SeriesDef]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT series_id, provider, provider_code, title, unit, frequency, description "
+                "FROM series_registry ORDER BY series_id"
+            ).fetchall()
+        return [SeriesDef(*row) for row in rows]
+
+    def get_series(self, series_id: str) -> SeriesDef | None:
+        return next((s for s in self.list_series() if s.series_id == series_id), None)
+
+    def resolve(self, query: str) -> SeriesDef | None:
+        """Find a series by our id ("FX:USDCAD"), its code part ("USDCAD") or the provider's
+        code ("FXUSDCAD"), case-insensitively. None if missing or ambiguous."""
+        q = query.strip().upper()
+        series = self.list_series()
+        for s in series:
+            if s.series_id.upper() == q:
+                return s
+        matches = [
+            s
+            for s in series
+            if s.series_id.split(":", 1)[-1].upper() == q or s.provider_code.upper() == q
+        ]
+        return matches[0] if len(matches) == 1 else None
+
+    # -- observations -------------------------------------------------------------------
+
+    def upsert_observations(
+        self,
+        series_id: str,
+        observations: Iterable[Observation],
+        source: str,
+        fetched_at: datetime,
+    ) -> int:
+        """Insert or replace values by date (providers revise data). Returns rows written."""
+        rows = [(series_id, o.date, o.value, source, _to_db(fetched_at)) for o in observations]
+        if not rows:
+            return 0
+        with self._lock:
+            self._conn.executemany(
+                """
+                INSERT INTO observations VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT (series_id, obs_date) DO UPDATE SET
+                    value = excluded.value, source = excluded.source,
+                    fetched_at = excluded.fetched_at
+                """,
+                rows,
+            )
+        return len(rows)
+
+    def observations(
+        self, series_id: str, start: date | None = None, end: date | None = None
+    ) -> list[Observation]:
+        with self._lock:
+            rows = self._conn.execute(
+                """
+                SELECT obs_date, value FROM observations
+                WHERE series_id = ?
+                  AND (?::DATE IS NULL OR obs_date >= ?::DATE)
+                  AND (?::DATE IS NULL OR obs_date <= ?::DATE)
+                ORDER BY obs_date
+                """,
+                [series_id, start, start, end, end],
+            ).fetchall()
+        return [Observation(date=d, value=v) for d, v in rows]
+
+    def last_date(self, series_id: str) -> date | None:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT max(obs_date) FROM observations WHERE series_id = ?", [series_id]
+            ).fetchone()
+        return row[0] if row else None
+
+    def sources(self, series_id: str) -> list[str]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT DISTINCT source FROM observations WHERE series_id = ? ORDER BY source",
+                [series_id],
+            ).fetchall()
+        return [r[0] for r in rows]
+
+    # -- ingest runs --------------------------------------------------------------------
+
+    def record_run(self, run: IngestRun) -> None:
+        with self._lock:
+            self._conn.execute(
+                "INSERT INTO ingest_runs VALUES (?, ?, ?, ?, ?, ?)",
+                [
+                    run.series_id,
+                    _to_db(run.started_at),
+                    _to_db(run.finished_at),
+                    run.status,
+                    run.rows,
+                    run.error,
+                ],
+            )
+
+    def last_run(self, series_id: str, *, status: str | None = None) -> IngestRun | None:
+        with self._lock:
+            row = self._conn.execute(
+                """
+                SELECT series_id, started_at, finished_at, status, rows, error
+                FROM ingest_runs
+                WHERE series_id = ? AND (?::TEXT IS NULL OR status = ?::TEXT)
+                ORDER BY finished_at DESC LIMIT 1
+                """,
+                [series_id, status, status],
+            ).fetchone()
+        if not row:
+            return None
+        sid, started, finished, st, n, err = row
+        return IngestRun(sid, _from_db(started), _from_db(finished), st, n, err)

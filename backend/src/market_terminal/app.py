@@ -1,22 +1,58 @@
 """FastAPI application factory."""
 
+import logging
 import secrets
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
+from datetime import timedelta
 
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from market_terminal import __version__
-from market_terminal.api import health
+from market_terminal.adapters import default_providers
+from market_terminal.api import health, series
+from market_terminal.catalog import CATALOG
 from market_terminal.config import Settings
+from market_terminal.domain.ports import SeriesProvider
+from market_terminal.ingest import IngestService
+from market_terminal.ingest.scheduler import start_scheduler
+from market_terminal.store import SeriesStore
 
 TOKEN_HEADER = "X-MT-Token"
 
+log = logging.getLogger(__name__)
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+
+def create_app(
+    settings: Settings | None = None,
+    providers: dict[str, SeriesProvider] | None = None,
+) -> FastAPI:
+    """Build the app. Tests pass `providers` with fakes so nothing touches the network."""
     settings = settings or Settings()
-    app = FastAPI(title="Market Terminal", version=__version__)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        store = SeriesStore(settings.db_path)
+        for definition in CATALOG:
+            store.upsert_series(definition)
+        ingest = IngestService(store, providers if providers is not None else default_providers())
+        app.state.store = store
+        app.state.ingest = ingest
+        scheduler = (
+            start_scheduler(ingest, timedelta(hours=settings.stale_after_hours))
+            if settings.scheduler_enabled
+            else None
+        )
+        try:
+            yield
+        finally:
+            if scheduler is not None:
+                scheduler.shutdown(wait=False)
+            store.close()
+
+    app = FastAPI(title="Market Terminal", version=__version__, lifespan=lifespan)
 
     @app.middleware("http")
     async def require_token(
@@ -31,6 +67,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return await call_next(request)
 
     app.include_router(health.router, prefix="/api")
+    app.include_router(series.router, prefix="/api")
 
     if settings.static_dir is not None:
         app.mount("/", StaticFiles(directory=settings.static_dir, html=True), name="ui")

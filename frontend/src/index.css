@@ -2,10 +2,12 @@
 
 /*
  * Design tokens: the single source of truth for colour, type and spacing.
- * shadcn components, AG Grid and ECharts themes will all read from these.
+ * shadcn components, AG Grid and chart themes all read from these.
  * Institutional dark: neutral greys (not pure black), one accent, muted up/down.
+ * `static`: emit every token as a CSS variable even if no class uses it, because charts
+ * read them at runtime (src/charts/theme.ts).
  */
-@theme {
+@theme static {
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
 
@@ -25,6 +27,13 @@
 
   --color-up: #2db87d;
   --color-down: #e5534b;
+
+  /* Chart series, in order. Distinct in hue and lightness; readable on --color-surface. */
+  --color-series-1: #4c8dff;
+  --color-series-2: #f0a33a;
+  --color-series-3: #2fc4b2;
+  --color-series-4: #b48cff;
+  --color-series-5: #e86a9a;
 
   --text-2xs: 0.6875rem;
 }

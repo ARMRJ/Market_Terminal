@@ -1,0 +1,26 @@
+{
+  "terms": {
+    "url": "https://www.bankofcanada.ca/terms/"
+  },
+  "seriesDetail": {
+    "FXUSDCAD": {
+      "label": "USD/CAD",
+      "description": "Daily average exchange rate of the US dollar in Canadian dollars.",
+      "dimension": {
+        "key": "d",
+        "name": "Date"
+      },
+      "dateFormat": "daily",
+      "metadata": {
+        "unit": "Canadian dollars per US dollar",
+        "frequency": "Business daily"
+      }
+    }
+  },
+  "observations": [
+    { "d": "2026-11-18", "FXUSDCAD": { "v": "1.4326" } },
+    { "d": "2026-11-13", "FXUSDCAD": { "v": "" } },
+    { "d": "2026-11-16", "FXUSDCAD": { "v": "1.4298" } },
+    { "d": "2026-11-17", "FXUSDCAD": { "v": "1.4291" } }
+  ]
+}

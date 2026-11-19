@@ -5,7 +5,7 @@ PY   := $(VENV)/bin/python
 BIN  := $(VENV)/bin
 API_PORT := 8765
 
-.PHONY: help install dev api web desktop desktop-dev build test lint format typecheck
+.PHONY: help install dev api web desktop desktop-dev build test lint format typecheck ingest gen-client
 
 help:
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -29,6 +29,13 @@ desktop: build ## Desktop app on the production build (extra flags: ARGS="--x11 
 
 desktop-dev: ## Desktop app with hot reload (starts Vite if it isn't running)
 	$(PY) desktop/launcher.py --dev --debug $(ARGS)
+
+ingest: ## Fetch data now for all series, or SERIES="FX:USDCAD" (close the app first)
+	$(PY) -m market_terminal.ingest $(SERIES)
+
+gen-client: ## Regenerate the TypeScript API types from the backend's OpenAPI schema
+	$(PY) -c "import json; from market_terminal.app import create_app; print(json.dumps(create_app().openapi(), indent=2))" > frontend/openapi.json
+	cd frontend && npx --yes openapi-typescript@7.13.0 openapi.json -o src/api/schema.d.ts
 
 build: ## Production build of the front end
 	cd frontend && npm run build

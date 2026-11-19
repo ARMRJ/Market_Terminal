@@ -1,24 +1,34 @@
 # Market Terminal
 
-Personal Bloomberg-style market data web app. Status: phase 1 (desktop shell) done and verified on Arch/Hyprland. Next: phase 2. See Roadmap.
+Personal Bloomberg-style market data web app. Status: phase 2 (walking skeleton: Bank of Canada USD/CAD → DuckDB → API → G) built; first live fetch pending on the user's machine. See Roadmap.
 
 ## Commands
-Run `make help`. Main ones: `make install`, `make dev` (browser at http://127.0.0.1:5173), `make desktop`, `make desktop-dev`, `make test`, `make lint`, `make format`.
+Run `make help`. Main ones: `make install`, `make dev` (browser at http://127.0.0.1:5173), `make desktop`, `make desktop-dev`, `make test`, `make lint`, `make format`, `make ingest`, `make gen-client`.
+- After changing an API endpoint or response model: `make gen-client` (regenerates `frontend/src/api/schema.d.ts`; never edit it by hand). openapi-typescript runs through `npx` with its own TypeScript 5 because the project uses TypeScript 7.
+- DuckDB allows one writing process: `make ingest`, `make dev` and `make desktop` can't hold `data/market.duckdb` at the same time. The app ingests on its own (startup catch-up + daily schedule) and G has a refresh button.
+- The Claude Code sandbox can't reach provider APIs (bankofcanada.ca etc.). Test adapters with recorded fixtures; live fetches happen on the user's machine.
 - Backend venv: `backend/.venv`, created with `--system-site-packages` (pywebview needs system PyGObject). pip + `pyproject.toml`, not uv (uv isn't installed here).
 - Front end: npm (no pnpm). In the Claude Code sandbox, npm needs `npm_config_cache=$TMPDIR/npm-cache`.
 - Before finishing any change: `make lint` and `make test` must pass.
 
 ## Stack (details and rationale in docs/adr/)
-- **Backend:** Python 3.12+, FastAPI, Pydantic v2, pydantic-settings (`MT_` env prefix). Planned: DuckDB (+ Parquet) behind repository classes, Polars, httpx, APScheduler. pytest, ruff, pyright.
-- **Front end:** Vite, React 19, strict TypeScript, Tailwind v4 with shadcn/ui conventions (`components.json`, `cn()` in `src/lib/utils.ts`), cmdk command bar, dnd-kit tab strip, Zustand. Planned: AG Grid Community (MON), Lightweight Charts (G), KLineChart (GP), ECharts only for non-time-series views, TanStack Query, dockview, openapi-typescript client. Biome, Vitest.
+- **Backend:** Python 3.12+, FastAPI, Pydantic v2, pydantic-settings (`MT_` env prefix), DuckDB behind `SeriesStore`, httpx, APScheduler 3 (in-process). Planned: Parquet, Polars. pytest + respx, ruff, pyright.
+- **Front end:** Vite, React 19, strict TypeScript, Tailwind v4 with shadcn/ui conventions (`components.json`, `cn()` in `src/lib/utils.ts`), cmdk command bar, dnd-kit tab strip, Zustand, TanStack Query, openapi-fetch with generated types, Lightweight Charts (G). Planned: AG Grid Community (MON), KLineChart (GP), ECharts only for non-time-series views, dockview. Biome, Vitest.
 - **Desktop:** pywebview, GTK backend, frameless window (`desktop/launcher.py`).
 
 ## Repo layout
 ```
-backend/src/market_terminal/   app.py (factory + token middleware), config.py, api/
-                               planned: domain/, adapters/, store/, ingest/, services/
-backend/tests/
-frontend/src/shell/            title bar + tabs, command bar, workspace, status bar, shortcuts, API client
+backend/src/market_terminal/   app.py (factory, lifespan, token middleware), config.py, catalog.py (known series)
+  domain/                      models (Observation, SeriesDef, IngestRun) and ports (SeriesProvider)
+  adapters/                    one module per provider (boc.py); default_providers()
+  store/                       SeriesStore (DuckDB) + numbered SQL migrations
+  ingest/                      IngestService, scheduler, `python -m market_terminal.ingest`
+  api/                         routers (health, series); response models are the API contract
+                               planned: services/ (alignment, derived series, P&L)
+backend/tests/                 offline: fixtures/ hold recorded provider responses; FakeProvider in conftest
+frontend/src/api/              generated schema.d.ts, typed client + QueryClient
+frontend/src/charts/           chart wrappers (library-specific code lives only here) + theme from tokens
+frontend/src/shell/            title bar + tabs, command bar, workspace, status bar, shortcuts, session token
 frontend/src/screens/          registry.ts; one folder per function (mon/, g/), each registers itself
 desktop/launcher.py            starts API thread, opens the window, JS bridge
 docs/adr/                      architecture decision records
@@ -74,7 +84,8 @@ Each screen opens inside the current tab as a panel; a tab can hold several pane
 - Tabs are implemented in the front end (tab strip in HTML/JS), not as separate webviews. Tab/workspace state is serialized to JSON and persisted by the backend. For a Chrome look, use a frameless window with a custom title bar holding the tab strip; test this on Linux first (needs a GTK/WebKit or Qt backend; frameless/drag behaviour varies by platform).
 - Leave room for a streaming path later; do not build it yet.
 - Contract-first: the FastAPI OpenAPI schema is the source of truth; generate the TS client from it (openapi-typescript) once real endpoints exist. `frontend/src/shell/api.ts` is the stopgap.
-- Series ids (decided): our own, provider-independent, `CLASS:CODE`, e.g. `EQ:AAPL`, `CRYPTO:BTC-USD`, `MACRO:CA.CPI`, `RATE:CA.POLICY`. A `series_registry` table maps each id to provider, provider code, frequency and currency. Swapping a provider = changing a registry row.
+- Series ids (decided): our own, provider-independent, `CLASS:CODE`, e.g. `EQ:AAPL`, `CRYPTO:BTC-USD`, `MACRO:CA.CPI`, `RATE:CA.POLICY`, `FX:USDCAD`. The `series_registry` table maps each id to provider, provider code, unit and frequency; it is seeded from `backend/src/market_terminal/catalog.py` at startup. Adding a series = a `SeriesDef` in the catalog; swapping its provider = changing provider/provider_code there. The API also resolves the code part (`USDCAD`) and the provider's code (`FXUSDCAD`). A currency column comes with the FX-conversion work.
+- Ingest re-fetches a 7-day revision window on each run and upserts by (series, date), so re-running never duplicates. Provider failures are recorded in `ingest_runs` and surfaced in the API (`last_ingest`), never raised to the user as a crash.
 - Local API security: bound to 127.0.0.1 only; every `/api` request needs the per-session token in header `X-MT-Token` (generated by the launcher, handed to the page via the JS bridge). Never weaken this; tests and `make dev` run with no token set.
 
 ## Broker trade import (planned, not built yet)
@@ -103,7 +114,7 @@ Each screen opens inside the current tab as a panel; a tab can hold several pane
 ## Roadmap (each phase has a done-check)
 0. Foundations: repo, venv + Vite, Makefile, CI, ADRs. **Done.**
 1. Shell spike: frameless pywebview window, Chrome-style tabs, command bar with screen registry, status bar. **Done**, verified on Hyprland (window findings in docs/adr/0002).
-2. Walking skeleton: Bank of Canada adapter → ingest → DuckDB → `/api/series` → G plots one series. Done when it renders end to end and adapter tests pass offline.
+2. Walking skeleton: Bank of Canada adapter → ingest → DuckDB → `/api/series` → G plots one series. **Built** with USD/CAD (`USDCAD G`); offline tests pass; first live fetch to be confirmed on the user's machine.
 3. G complete: multiple series and axes, alignment, rebase/% change/log, spread/ratio; ECB and StatCan adapters.
 4. MON: equity/crypto adapter (OpenBB or direct), AG Grid watchlist, polling, row click opens G.
 5. Workspaces: persist and restore tabs and panels through the backend (state already has a `version` field).
