@@ -169,7 +169,7 @@ export function TitleBar() {
       <button
         type="button"
         aria-label="New tab"
-        title="New tab (Ctrl+T)"
+        title="New tab (Alt+T, or Ctrl+T in the desktop app)"
         onClick={newTab}
         className="mx-1 grid size-7 shrink-0 place-items-center self-center rounded-md text-fg-muted hover:bg-surface-2 hover:text-fg"
       >

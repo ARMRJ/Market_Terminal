@@ -39,7 +39,10 @@ References: Koyfin, current TradingView, Linear. Dark neutral greys (not pure bl
 Each screen opens inside the current tab as a panel; a tab can hold several panels.
 - Command syntax (decided): Bloomberg order, arguments then function: `AAPL MSFT G`. Function first (`G AAPL`) also works. Typing any letter outside an input opens the command bar; Ctrl+K too.
 - Screen registry: each screen calls `registerScreen({ mnemonic, title, description, component })` and is imported in `frontend/src/screens/index.ts`. The command bar and workspace only read the registry; a new screen touches nothing else.
-- Shortcuts: Ctrl+T new tab, Ctrl+W close, Ctrl+Tab / Ctrl+Shift+Tab or Ctrl+PgDn/PgUp switch, Ctrl+1..8 jump, Ctrl+9 last; double-click a tab to rename; middle-click closes.
+- Shortcuts (mapping in `frontend/src/shell/shortcuts.ts`): two sets for tabs.
+  - Ctrl, Chrome-style, desktop window only (browsers reserve these and never pass them to a page): Ctrl+T new, Ctrl+W close, Ctrl+Tab / Ctrl+Shift+Tab or Ctrl+PgDn/PgUp switch, Ctrl+1..8 jump, Ctrl+9 last. Ctrl+K command bar.
+  - Alt, work everywhere including the browser: Alt+T new, Alt+W close, Alt+[ / Alt+] previous/next, Alt+1..8 jump, Alt+9 last. Matched on physical keys (`e.code`).
+  - Double-click a tab to rename; middle-click closes.
 
 ### MON: market monitor
 - A ticker tracker: a table of symbols the user adds and removes, showing last price, change, % change, volume and time of last update (delayed is fine for now).
