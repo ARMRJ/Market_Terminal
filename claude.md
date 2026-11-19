@@ -1,6 +1,6 @@
 # Market Terminal
 
-Personal Bloomberg-style market data web app. Status: phase 2 (walking skeleton: Bank of Canada USD/CAD → DuckDB → API → G) built; first live fetch pending on the user's machine. See Roadmap.
+Personal Bloomberg-style market data web app. Status: phase 2 (walking skeleton: Bank of Canada USD/CAD → DuckDB → API → G) done and verified live. Next: phase 3. See Roadmap.
 
 ## Commands
 Run `make help`. Main ones: `make install`, `make dev` (browser at http://127.0.0.1:5173), `make desktop`, `make desktop-dev`, `make test`, `make lint`, `make format`, `make ingest`, `make gen-client`.
@@ -114,7 +114,7 @@ Each screen opens inside the current tab as a panel; a tab can hold several pane
 ## Roadmap (each phase has a done-check)
 0. Foundations: repo, venv + Vite, Makefile, CI, ADRs. **Done.**
 1. Shell spike: frameless pywebview window, Chrome-style tabs, command bar with screen registry, status bar. **Done**, verified on Hyprland (window findings in docs/adr/0002).
-2. Walking skeleton: Bank of Canada adapter → ingest → DuckDB → `/api/series` → G plots one series. **Built** with USD/CAD (`USDCAD G`); offline tests pass; first live fetch to be confirmed on the user's machine.
+2. Walking skeleton: Bank of Canada adapter → ingest → DuckDB → `/api/series` → G plots one series. **Done** with USD/CAD (`USDCAD G`), verified with live Bank of Canada data.
 3. G complete: multiple series and axes, alignment, rebase/% change/log, spread/ratio; ECB and StatCan adapters.
 4. MON: equity/crypto adapter (OpenBB or direct), AG Grid watchlist, polling, row click opens G.
 5. Workspaces: persist and restore tabs and panels through the backend (state already has a `version` field).
