@@ -68,7 +68,7 @@ export function Workspace() {
   }
 
   return (
-    <main className="grid min-h-0 flex-1 auto-rows-fr grid-cols-[repeat(auto-fit,minmax(420px,1fr))] gap-px bg-border">
+    <main className="grid min-h-0 flex-1 auto-rows-fr grid-cols-[repeat(auto-fit,minmax(min(420px,100%),1fr))] gap-px bg-border">
       {tab.panels.map((panel) => (
         <PanelFrame key={panel.id} panel={panel} />
       ))}

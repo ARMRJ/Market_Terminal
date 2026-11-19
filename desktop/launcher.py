@@ -181,7 +181,10 @@ def main() -> None:
         easy_drag=False,  # only elements marked .pywebview-drag-region move the window
         width=1440,
         height=900,
-        min_size=(900, 560),
+        # Keep this small. A tiling compositor (Hyprland) may give the window less space than
+        # this, e.g. half a laptop screen; GTK then draws at the minimum size anyway, so the
+        # page looks mis-scaled and clicks land in the wrong place.
+        min_size=(480, 360),
         background_color=BACKGROUND,
     )
     if window is None:
