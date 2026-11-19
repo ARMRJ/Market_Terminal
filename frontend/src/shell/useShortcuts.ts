@@ -15,15 +15,21 @@ function run(action: ShortcutAction): void {
   const bar = useCommandBar.getState()
   switch (action.type) {
     case 'toggleCommandBar':
-      return bar.open ? bar.hide() : bar.show()
+      if (bar.open) bar.hide()
+      else bar.show()
+      break
     case 'newTab':
-      return tabs.newTab()
+      tabs.newTab()
+      break
     case 'closeTab':
-      return tabs.closeTab(tabs.activeId)
+      tabs.closeTab(tabs.activeId)
+      break
     case 'offset':
-      return tabs.activateOffset(action.delta)
+      tabs.activateOffset(action.delta)
+      break
     case 'index':
-      return tabs.activateIndex(action.index)
+      tabs.activateIndex(action.index)
+      break
   }
 }
 
