@@ -7,7 +7,7 @@ Solo developer, personal use, must scale later and swap data providers easily. C
 
 ## Decision
 - **Backend:** Python, FastAPI, Pydantic v2, pydantic-settings. DuckDB (+ Parquet) as the store behind repository classes. Polars for transforms, httpx for providers, APScheduler for in-process ingest. pytest, ruff, pyright.
-- **Front end:** Vite, React, strict TypeScript. shadcn/ui conventions on Tailwind for components, AG Grid Community for tables, ECharts for G, dnd-kit for the tab strip, dockview for panel docking (when needed), Zustand for client state, TanStack Query for server data. Biome, Vitest.
+- **Front end:** Vite, React, strict TypeScript. shadcn/ui conventions on Tailwind for components, AG Grid Community for tables, ECharts for G (superseded by 0003: Lightweight Charts for G, KLineChart for GP), dnd-kit for the tab strip, dockview for panel docking (when needed), Zustand for client state, TanStack Query for server data. Biome, Vitest.
 - **Contract:** the FastAPI OpenAPI schema is the source of truth; the TS client is generated from it (openapi-typescript) once real endpoints exist.
 - **Desktop:** pywebview (see 0002).
 

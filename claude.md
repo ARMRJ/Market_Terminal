@@ -10,7 +10,7 @@ Run `make help`. Main ones: `make install`, `make dev` (browser at http://127.0.
 
 ## Stack (details and rationale in docs/adr/)
 - **Backend:** Python 3.12+, FastAPI, Pydantic v2, pydantic-settings (`MT_` env prefix). Planned: DuckDB (+ Parquet) behind repository classes, Polars, httpx, APScheduler. pytest, ruff, pyright.
-- **Front end:** Vite, React 19, strict TypeScript, Tailwind v4 with shadcn/ui conventions (`components.json`, `cn()` in `src/lib/utils.ts`), cmdk command bar, dnd-kit tab strip, Zustand. Planned: AG Grid Community (MON), ECharts (G), TanStack Query, dockview, openapi-typescript client. Biome, Vitest.
+- **Front end:** Vite, React 19, strict TypeScript, Tailwind v4 with shadcn/ui conventions (`components.json`, `cn()` in `src/lib/utils.ts`), cmdk command bar, dnd-kit tab strip, Zustand. Planned: AG Grid Community (MON), Lightweight Charts (G), KLineChart (GP), ECharts only for non-time-series views, TanStack Query, dockview, openapi-typescript client. Biome, Vitest.
 - **Desktop:** pywebview, GTK backend, frameless window (`desktop/launcher.py`).
 
 ## Repo layout
@@ -25,7 +25,7 @@ docs/adr/                      architecture decision records
 ```
 
 ## Visual direction: institutional, modern, sleek
-References: Koyfin, current TradingView, Linear. Dark neutral greys (not pure black), 1px borders, no heavy shadows. Inter for UI, JetBrains Mono with tabular figures (`.num` class) for every number. One accent (blue), muted green/red for up/down. Dense, small type, strict alignment. Subtle motion only. All colours and fonts are tokens in `frontend/src/index.css` (`@theme`); never hard-code colours in components. AG Grid and ECharts themes must read the same tokens.
+References: Koyfin, current TradingView, Linear. Dark neutral greys (not pure black), 1px borders, no heavy shadows. Inter for UI, JetBrains Mono with tabular figures (`.num` class) for every number. One accent (blue), muted green/red for up/down. Dense, small type, strict alignment. Subtle motion only. All colours and fonts are tokens in `frontend/src/index.css` (`@theme`); never hard-code colours in components. AG Grid and chart themes must read the same tokens.
 
 ## Goals
 - Web front end, Bloomberg-style (dense panels, keyboard-driven command bar), run as a desktop app through pywebview.
@@ -56,7 +56,11 @@ Each screen opens inside the current tab as a panel; a tab can hold several pane
 - Needs: dual/multiple y-axes, rebase-to-100 and % change views, log scale, date range selector, and derived series (spread, ratio, difference between two series).
 - Series come through the generic `get_series` contract using our own series ids, so G never knows which provider or frequency produced them. The API aligns series of different frequencies (daily prices vs monthly macro) by resampling, with the method shown to the user.
 - Chart settings (series list, axes, range) are saved per panel and restored with the tab.
-- Charting: Apache ECharts (multiple y-axes, dataZoom, log scale); confirm in phase 3. Downsample long histories (LTTB) before plotting.
+- Charting: TradingView Lightweight Charts (see docs/adr/0003). Built-in log, % and rebase-to-100 scales; panes for different units; max two visible y-axes per pane. Downsample long histories (LTTB) before plotting.
+
+### GP: price graph with technical analysis (planned, phase 4)
+- One instrument's candles with indicators and drawing tools (trend lines, horizontal levels, Fibonacci, notes): KLineChart, with KLineChart Pro's toolbar if it holds up.
+- Needs OHLC data, so it comes with the equity/crypto adapters. The Bank of Canada only publishes one daily value.
 
 ## Architecture principles
 - Ingest and serve are separate. Scheduled ingest jobs write to our own store; the API reads only from our store. No provider calls on user requests.
