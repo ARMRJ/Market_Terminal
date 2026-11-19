@@ -19,7 +19,7 @@ dev: ## Browser dev: API with reload + Vite, open http://127.0.0.1:5173
 	trap 'kill 0' EXIT; $(MAKE) api & $(MAKE) web & wait
 
 api: ## API only, no token, auto-reload
-	$(BIN)/uvicorn market_terminal.app:create_app --factory --reload --app-dir backend/src --port $(API_PORT)
+	$(BIN)/uvicorn market_terminal.app:create_app --factory --reload --reload-dir backend/src --app-dir backend/src --port $(API_PORT)
 
 web: ## Vite dev server only
 	cd frontend && npm run dev
@@ -27,7 +27,7 @@ web: ## Vite dev server only
 desktop: build ## Desktop app on the production build
 	$(PY) desktop/launcher.py
 
-desktop-dev: ## Desktop app on the Vite dev server (run `make web` in another terminal)
+desktop-dev: ## Desktop app with hot reload (starts Vite if it isn't running)
 	$(PY) desktop/launcher.py --dev --debug
 
 build: ## Production build of the front end

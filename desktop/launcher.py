@@ -2,7 +2,7 @@
 
 Usage (or `make desktop` / `make desktop-dev`):
 - `python desktop/launcher.py`: production, serves frontend/dist
-- `python desktop/launcher.py --dev`: loads the Vite dev server (run `npm run dev` first)
+- `python desktop/launcher.py --dev`: loads the Vite dev server, starting it if it isn't running
 """
 
 from __future__ import annotations
@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import secrets
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -28,6 +29,7 @@ DIST = ROOT / "frontend" / "dist"
 VITE_URL = "http://127.0.0.1:5173"
 DEV_API_PORT = 8765  # must match frontend/vite.config.ts
 STARTUP_TIMEOUT_S = 15
+VITE_TIMEOUT_S = 30
 BACKGROUND = "#0d1015"  # --color-bg; avoids a white flash before the page paints
 
 
@@ -79,19 +81,43 @@ def free_port() -> int:
         return sock.getsockname()[1]
 
 
-def wait_until_healthy(port: int, token: str) -> None:
-    request = urllib.request.Request(
-        f"http://127.0.0.1:{port}/api/health", headers={TOKEN_HEADER: token}
-    )
-    deadline = time.monotonic() + STARTUP_TIMEOUT_S
+def responds(url: str, headers: dict[str, str] | None = None) -> bool:
+    try:
+        request = urllib.request.Request(url, headers=headers or {})
+        with urllib.request.urlopen(request, timeout=1) as response:
+            return response.status == 200
+    except (urllib.error.URLError, ConnectionError, TimeoutError):
+        return False
+
+
+def wait_for(url: str, timeout_s: float, headers: dict[str, str] | None = None) -> bool:
+    deadline = time.monotonic() + timeout_s
     while time.monotonic() < deadline:
-        try:
-            with urllib.request.urlopen(request, timeout=1) as response:
-                if response.status == 200:
-                    return
-        except (urllib.error.URLError, ConnectionError):
-            time.sleep(0.1)
-    sys.exit(f"API did not start on port {port} within {STARTUP_TIMEOUT_S}s")
+        if responds(url, headers):
+            return True
+        time.sleep(0.2)
+    return False
+
+
+def wait_until_healthy(port: int, token: str) -> None:
+    url = f"http://127.0.0.1:{port}/api/health"
+    if not wait_for(url, STARTUP_TIMEOUT_S, {TOKEN_HEADER: token}):
+        sys.exit(
+            f"API did not answer on port {port} within {STARTUP_TIMEOUT_S}s. "
+            f"Is another copy of the app already using that port?"
+        )
+
+
+def ensure_vite() -> subprocess.Popen[bytes] | None:
+    """Start the Vite dev server unless one is already running. Returns the process we started."""
+    if responds(VITE_URL):
+        return None
+    print("Starting the Vite dev server…", flush=True)
+    process = subprocess.Popen(["npm", "run", "dev"], cwd=ROOT / "frontend")
+    if not wait_for(VITE_URL, VITE_TIMEOUT_S):
+        process.terminate()
+        sys.exit(f"Vite did not start on {VITE_URL} within {VITE_TIMEOUT_S}s (see output above)")
+    return process
 
 
 def start_api(port: int, token: str, static_dir: Path | None) -> uvicorn.Server:
@@ -117,6 +143,7 @@ def main() -> None:
     port = DEV_API_PORT if args.dev else free_port()
     server = start_api(port, token, None if args.dev else DIST)
     wait_until_healthy(port, token)
+    vite = ensure_vite() if args.dev else None
 
     bridge = Bridge(token)
     window = webview.create_window(
@@ -137,6 +164,8 @@ def main() -> None:
         webview.start(gui="gtk", debug=args.debug)
     finally:
         server.should_exit = True
+        if vite is not None:
+            vite.terminate()
 
 
 if __name__ == "__main__":
