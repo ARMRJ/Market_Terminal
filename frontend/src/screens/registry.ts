@@ -1,0 +1,32 @@
+import type { ComponentType } from 'react'
+
+/**
+ * Every terminal function (MON, G, ...) registers itself here. The command bar
+ * and workspace only read the registry, so adding a screen touches nothing else.
+ */
+
+export interface ScreenProps {
+  args: string[]
+}
+
+export interface ScreenDef {
+  /** What the user types, e.g. "MON". Upper case. */
+  mnemonic: string
+  title: string
+  description: string
+  component: ComponentType<ScreenProps>
+}
+
+const screens = new Map<string, ScreenDef>()
+
+export function registerScreen(def: ScreenDef): void {
+  screens.set(def.mnemonic.toUpperCase(), def)
+}
+
+export function getScreen(mnemonic: string): ScreenDef | undefined {
+  return screens.get(mnemonic.toUpperCase())
+}
+
+export function listScreens(): ScreenDef[] {
+  return [...screens.values()].sort((a, b) => a.mnemonic.localeCompare(b.mnemonic))
+}

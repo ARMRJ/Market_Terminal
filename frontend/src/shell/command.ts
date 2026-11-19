@@ -1,0 +1,40 @@
+/**
+ * Command-bar parsing. Syntax follows Bloomberg: arguments first, function last
+ * (`AAPL G`). Function first (`G AAPL`) is also accepted.
+ */
+
+function tokenize(search: string): string[] {
+  return search.trim().toUpperCase().split(/\s+/).filter(Boolean)
+}
+
+/** Which token of the input names the function, if any: prefers the last token. */
+function functionTokenIndex(tokens: string[], mnemonic: string): number {
+  const last = tokens.length - 1
+  if (last >= 0 && mnemonic.startsWith(tokens[last] ?? '')) return last
+  if (last > 0 && mnemonic.startsWith(tokens[0] ?? '')) return 0
+  return -1
+}
+
+/**
+ * How well a function matches what the user typed, from 0 (hide) to 1.
+ * An exact mnemonic in the function position ranks highest; a title match lowest.
+ */
+export function matchScore(mnemonic: string, title: string, search: string): number {
+  const tokens = tokenize(search)
+  if (tokens.length === 0) return 1
+  const m = mnemonic.toUpperCase()
+  const index = functionTokenIndex(tokens, m)
+  if (index >= 0) {
+    const exact = tokens[index] === m
+    return (exact ? 1 : 0.8) - (index === 0 && tokens.length > 1 ? 0.1 : 0)
+  }
+  return title.toUpperCase().includes(search.trim().toUpperCase()) ? 0.3 : 0
+}
+
+/** The arguments to pass when the user picks `mnemonic`: every token except the function's. */
+export function argsFor(mnemonic: string, search: string): string[] {
+  const tokens = tokenize(search)
+  const index = functionTokenIndex(tokens, mnemonic.toUpperCase())
+  if (index < 0) return tokens.length === 1 ? [] : tokens
+  return tokens.filter((_, i) => i !== index)
+}

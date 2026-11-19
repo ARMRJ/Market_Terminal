@@ -1,0 +1,73 @@
+@import "tailwindcss";
+
+/*
+ * Design tokens: the single source of truth for colour, type and spacing.
+ * shadcn components, AG Grid and ECharts themes will all read from these.
+ * Institutional dark: neutral greys (not pure black), one accent, muted up/down.
+ */
+@theme {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+
+  --color-bg: #0d1015;
+  --color-surface: #13171d;
+  --color-surface-2: #1a1f27;
+  --color-surface-3: #222833;
+  --color-border: #262c36;
+  --color-border-strong: #343b47;
+
+  --color-fg: #e4e7ec;
+  --color-fg-muted: #8b94a3;
+  --color-fg-subtle: #5d6573;
+
+  --color-accent: #4c8dff;
+  --color-accent-muted: #4c8dff26;
+
+  --color-up: #2db87d;
+  --color-down: #e5534b;
+
+  --text-2xs: 0.6875rem;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-bg text-fg font-sans text-[13px] antialiased;
+    overflow: hidden;
+    user-select: none;
+    font-feature-settings: "cv11", "ss01";
+  }
+
+  /* Numbers line up in columns everywhere. */
+  .num {
+    @apply font-mono;
+    font-variant-numeric: tabular-nums;
+  }
+
+  input,
+  textarea {
+    user-select: text;
+  }
+
+  :focus-visible {
+    outline: 1px solid var(--color-accent);
+    outline-offset: -1px;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-border-strong);
+    border-radius: 4px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}

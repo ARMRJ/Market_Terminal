@@ -1,0 +1,143 @@
+"""Desktop shell: runs the API in a background thread and opens a frameless pywebview window.
+
+Usage (or `make desktop` / `make desktop-dev`):
+- `python desktop/launcher.py`: production, serves frontend/dist
+- `python desktop/launcher.py --dev`: loads the Vite dev server (run `npm run dev` first)
+"""
+
+from __future__ import annotations
+
+import argparse
+import secrets
+import socket
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+import uvicorn
+import webview
+
+from market_terminal.app import TOKEN_HEADER, create_app
+from market_terminal.config import Settings
+
+ROOT = Path(__file__).resolve().parent.parent
+DIST = ROOT / "frontend" / "dist"
+VITE_URL = "http://127.0.0.1:5173"
+DEV_API_PORT = 8765  # must match frontend/vite.config.ts
+STARTUP_TIMEOUT_S = 15
+BACKGROUND = "#0d1015"  # --color-bg; avoids a white flash before the page paints
+
+
+class Bridge:
+    """Native actions exposed to the page as `window.pywebview.api`.
+
+    pywebview exposes public attributes too, so everything else stays private.
+    Data never goes through here: the page uses the HTTP API like any other client.
+    """
+
+    def __init__(self, token: str) -> None:
+        self._token = token
+        self._window: webview.Window | None = None
+        self._maximized = False
+
+    def attach(self, window: webview.Window) -> None:
+        self._window = window
+        # Track the real state, including maximize/restore done by the window manager.
+        window.events.maximized += lambda: self._set_maximized(True)
+        window.events.restored += lambda: self._set_maximized(False)
+
+    def _set_maximized(self, value: bool) -> None:
+        self._maximized = value
+
+    def get_token(self) -> str:
+        return self._token
+
+    def minimize(self) -> None:
+        if self._window:
+            self._window.minimize()
+
+    def toggle_maximize(self) -> bool:
+        if self._window:
+            if self._maximized:
+                self._window.restore()
+            else:
+                self._window.maximize()
+            self._maximized = not self._maximized
+        return self._maximized
+
+    def close(self) -> None:
+        if self._window:
+            self._window.destroy()
+
+
+def free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def wait_until_healthy(port: int, token: str) -> None:
+    request = urllib.request.Request(
+        f"http://127.0.0.1:{port}/api/health", headers={TOKEN_HEADER: token}
+    )
+    deadline = time.monotonic() + STARTUP_TIMEOUT_S
+    while time.monotonic() < deadline:
+        try:
+            with urllib.request.urlopen(request, timeout=1) as response:
+                if response.status == 200:
+                    return
+        except (urllib.error.URLError, ConnectionError):
+            time.sleep(0.1)
+    sys.exit(f"API did not start on port {port} within {STARTUP_TIMEOUT_S}s")
+
+
+def start_api(port: int, token: str, static_dir: Path | None) -> uvicorn.Server:
+    settings = Settings(api_token=token, static_dir=static_dir, port=port)
+    server = uvicorn.Server(
+        uvicorn.Config(create_app(settings), host="127.0.0.1", port=port, log_level="warning")
+    )
+    threading.Thread(target=server.run, name="api", daemon=True).start()
+    return server
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Market Terminal desktop app")
+    parser.add_argument("--dev", action="store_true", help="load the Vite dev server")
+    parser.add_argument("--debug", action="store_true", help="enable the web inspector")
+    args = parser.parse_args()
+
+    if not args.dev and not (DIST / "index.html").exists():
+        sys.exit("frontend/dist is missing: run `make build` first (or use --dev)")
+
+    token = secrets.token_urlsafe(32)
+    # Dev uses the fixed port Vite proxies to; production picks any free port.
+    port = DEV_API_PORT if args.dev else free_port()
+    server = start_api(port, token, None if args.dev else DIST)
+    wait_until_healthy(port, token)
+
+    bridge = Bridge(token)
+    window = webview.create_window(
+        "Market Terminal",
+        VITE_URL if args.dev else f"http://127.0.0.1:{port}/",
+        js_api=bridge,
+        frameless=True,
+        easy_drag=False,  # only elements marked .pywebview-drag-region move the window
+        width=1440,
+        height=900,
+        min_size=(900, 560),
+        background_color=BACKGROUND,
+    )
+    if window is None:
+        sys.exit("could not create the window")
+    bridge.attach(window)
+    try:
+        webview.start(gui="gtk", debug=args.debug)
+    finally:
+        server.should_exit = True
+
+
+if __name__ == "__main__":
+    main()
