@@ -1,6 +1,6 @@
 # 0002: Desktop shell with pywebview
 
-Status: accepted, pending manual check on Arch (2026-11-18)
+Status: accepted, verified on Arch/Hyprland (2026-11-19)
 
 ## Context
 The app is a web front end that should feel like a native desktop terminal, with Chrome-style tabs in the title bar.

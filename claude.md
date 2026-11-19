@@ -1,6 +1,6 @@
 # Market Terminal
 
-Personal Bloomberg-style market data web app. Status: phase 1 (desktop shell) built; manual check on Arch pending. See Roadmap.
+Personal Bloomberg-style market data web app. Status: phase 1 (desktop shell) done and verified on Arch/Hyprland. Next: phase 2. See Roadmap.
 
 ## Commands
 Run `make help`. Main ones: `make install`, `make dev` (browser at http://127.0.0.1:5173), `make desktop`, `make desktop-dev`, `make test`, `make lint`, `make format`.
@@ -98,7 +98,7 @@ Each screen opens inside the current tab as a panel; a tab can hold several pane
 
 ## Roadmap (each phase has a done-check)
 0. Foundations: repo, venv + Vite, Makefile, CI, ADRs. **Done.**
-1. Shell spike: frameless pywebview window, Chrome-style tabs, command bar with screen registry, status bar. **Built; manual check on Arch pending** (see docs/adr/0002).
+1. Shell spike: frameless pywebview window, Chrome-style tabs, command bar with screen registry, status bar. **Done**, verified on Hyprland (window findings in docs/adr/0002).
 2. Walking skeleton: Bank of Canada adapter → ingest → DuckDB → `/api/series` → G plots one series. Done when it renders end to end and adapter tests pass offline.
 3. G complete: multiple series and axes, alignment, rebase/% change/log, spread/ratio; ECB and StatCan adapters.
 4. MON: equity/crypto adapter (OpenBB or direct), AG Grid watchlist, polling, row click opens G.
