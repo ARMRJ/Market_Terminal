@@ -18,8 +18,9 @@ def client(tmp_path: Path, fake_provider: FakeProvider) -> Iterator[TestClient]:
 
 
 def test_lists_catalog_series_before_any_ingest(client: TestClient) -> None:
-    [usdcad] = client.get("/api/series").json()
-    assert usdcad["id"] == "FX:USDCAD"
+    listed = {s["id"]: s for s in client.get("/api/series").json()}
+    usdcad = listed["FX:USDCAD"]
+    assert {"RATE:CA.POLICY", "FX:EURCAD"} <= listed.keys()
     assert usdcad["as_of"] is None and usdcad["sources"] == [] and usdcad["last_date"] is None
 
 
@@ -46,9 +47,9 @@ def test_resolves_short_code_and_filters_range(client: TestClient) -> None:
 
 
 def test_unknown_series_is_404(client: TestClient) -> None:
-    response = client.get("/api/series/EURCAD")
+    response = client.get("/api/series/ZZZZ")
     assert response.status_code == 404
-    assert "EURCAD" in response.json()["detail"]
+    assert "ZZZZ" in response.json()["detail"]
 
 
 def test_refresh_reports_provider_errors(client: TestClient, fake_provider: FakeProvider) -> None:
