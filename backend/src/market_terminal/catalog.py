@@ -12,7 +12,8 @@ def _boc(series_id: str, code: str, title: str, unit: str, frequency: str, desc:
 
 
 # Bank of Canada Valet and ECB SDMX codes below were entered from the providers'
-# documentation and have not been checked against the live APIs yet: run `make ingest` and look for failed runs.
+# documentation and have not been checked against the live APIs yet: run `make ingest`
+# and look for failed runs.
 CATALOG: list[SeriesDef] = [
     SeriesDef(
         series_id="FX:USDCAD",
