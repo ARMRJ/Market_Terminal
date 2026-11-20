@@ -11,8 +11,8 @@ def _boc(series_id: str, code: str, title: str, unit: str, frequency: str, desc:
     return SeriesDef(series_id, "boc", code, title, unit, frequency, desc)
 
 
-# Bank of Canada Valet codes below were entered from the Valet documentation and have not
-# been checked against the live API yet: run `make ingest` and look for failed runs.
+# Bank of Canada Valet and ECB SDMX codes below were entered from the providers'
+# documentation and have not been checked against the live APIs yet: run `make ingest` and look for failed runs.
 CATALOG: list[SeriesDef] = [
     SeriesDef(
         series_id="FX:USDCAD",
@@ -77,5 +77,32 @@ CATALOG: list[SeriesDef] = [
         "Percent",
         "Business daily",
         "Government of Canada benchmark bond yield, 10 year.",
+    ),
+    SeriesDef(
+        "FX:EURUSD",
+        "ecb",
+        "EXR/D.USD.EUR.SP00.A",
+        "EUR/USD",
+        "US dollars per euro",
+        "Business daily",
+        "ECB euro foreign exchange reference rate, US dollar.",
+    ),
+    SeriesDef(
+        "RATE:EU.MRO",
+        "ecb",
+        "FM/B.U2.EUR.4F.KR.MRR_FR.LEV",
+        "ECB main refinancing rate",
+        "Percent",
+        "Daily",
+        "ECB main refinancing operations fixed rate.",
+    ),
+    SeriesDef(
+        "MACRO:EU.HICP",
+        "ecb",
+        "ICP/M.U2.N.000000.4.ANR",
+        "Euro area HICP inflation",
+        "Percent",
+        "Monthly",
+        "Euro area headline HICP, annual rate of change.",
     ),
 ]
