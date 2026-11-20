@@ -5,6 +5,7 @@ import { readChartTheme } from '@/charts/theme'
 import { createTimeSeriesChart, type Plot, type TimeSeriesChart } from '@/charts/timeSeriesChart'
 import { cn } from '@/lib/utils'
 import { registerScreen, type ScreenProps } from '../registry'
+import { operandIds, parseArg, resolveArgs } from './derive'
 import { changeOver, precisionOf } from './lines'
 import {
   buildPlot,
@@ -226,17 +227,23 @@ function Message({ children, tone = 'muted' }: { children: ReactNode; tone?: 'mu
 
 function GraphScreen({ args }: ScreenProps) {
   const [view, setView] = useState<ViewOptions>(DEFAULT_VIEW)
-  const queries = useSeries(args)
+  const parsed = useMemo(() => args.map(parseArg), [args])
+  const ids = useMemo(() => operandIds(parsed), [parsed])
+  const queries = useSeries(ids)
   const palette = useMemo(() => readChartTheme().series, [])
 
   // Recompute only when some query's data actually changed, not on every render.
   const dataKey = queries.map((q) => q.dataUpdatedAt).join(',')
   // biome-ignore lint/correctness/useExhaustiveDependencies: dataKey tracks the query data
-  const loaded = useMemo(() => queries.flatMap((q) => (q.data ? [q.data] : [])), [dataKey])
+  const resolved = useMemo(() => {
+    const byId = new Map(ids.flatMap((id, i) => (queries[i]?.data ? [[id, queries[i].data]] : [])))
+    return resolveArgs(parsed, byId as Map<string, SeriesData>)
+  }, [dataKey, ids, parsed])
+  const loaded = resolved.series
   const plot = useMemo(() => buildPlot(loaded, view, palette, new Date()), [loaded, view, palette])
   const fitKey = `${view.range}|${view.mode}|${loaded.map((d) => d.series.id).join(',')}`
 
-  const errors = queries.flatMap((q) => (q.error ? [q.error.message] : []))
+  const errors = [...queries.flatMap((q) => (q.error ? [q.error.message] : [])), ...resolved.errors]
   const loading = queries.some((q) => q.isPending)
   const empty = loaded.length > 0 && loaded.every((d) => d.points.length === 0)
   const hasBars = loaded.some((d) => d.bars !== null)
@@ -246,7 +253,9 @@ function GraphScreen({ args }: ScreenProps) {
       <Message>
         Type one or more tickers or series, then <span className="num text-fg">G</span>, e.g.{' '}
         <span className="num text-fg">AAPL MSFT G</span> or{' '}
-        <span className="num text-fg">USDCAD G</span>
+        <span className="num text-fg">USDCAD G</span>;{' '}
+        <span className="num text-fg">AAPL/MSFT G</span> plots a ratio and{' '}
+        <span className="num text-fg">A~B G</span> a spread
       </Message>
     )
   }
