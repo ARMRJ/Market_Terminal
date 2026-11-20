@@ -38,18 +38,32 @@ class YahooClient(Protocol):
 
 
 class _YFinanceClient:
+    """The real yfinance calls. Network failures raise; "no such ticker" and "nothing new
+    since `start`" are normal answers, not errors."""
+
     def history(self, symbol: str, start: date | None) -> Any:
+        import pandas as pd
         import yfinance as yf  # imported lazily: heavy, and only needed when fetching
+        from yfinance.exceptions import YFPricesMissingError
 
         span: dict[str, str] = {"start": start.isoformat()} if start else {"period": "max"}
-        return yf.Ticker(symbol).history(
-            interval="1d", auto_adjust=False, actions=False, raise_errors=True, **span
-        )
+        try:
+            return yf.Ticker(symbol).history(
+                interval="1d", auto_adjust=False, actions=False, raise_errors=True, **span
+            )
+        except YFPricesMissingError:
+            if start is None:
+                raise
+            return pd.DataFrame()  # e.g. a weekend refresh: no new trading days yet
 
     def metadata(self, symbol: str) -> dict[str, Any]:
         import yfinance as yf
+        from yfinance.exceptions import YFTickerMissingError
 
-        return yf.Ticker(symbol).get_history_metadata() or {}
+        try:
+            return yf.Ticker(symbol).get_history_metadata() or {}
+        except YFTickerMissingError:
+            return {}  # unknown ticker
 
 
 def _number(value: Any) -> float | None:

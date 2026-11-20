@@ -1,5 +1,9 @@
-import type { SeriesData } from '@/api/client'
-import type { LineInput } from '@/charts/timeSeriesChart'
+/** Number helpers for G's series: precision and comparison transforms. Pure, tested. */
+
+export interface TimeValue {
+  time: string
+  value: number
+}
 
 const MAX_PRECISION = 6
 
@@ -13,18 +17,22 @@ export function precisionOf(values: number[]): number {
   return precision
 }
 
-/**
- * Chart lines for the loaded series. The first series uses the right axis, the second the
- * left (different units side by side); further series share the right axis until phase 3
- * adds panes and rebasing.
- */
-export function toLines(series: SeriesData[], palette: string[]): LineInput[] {
-  return series.map((data, i) => ({
-    id: data.series.id,
-    label: data.series.title,
-    color: palette[i % palette.length] ?? '#4c8dff',
-    axis: i === 1 ? 'left' : 'right',
-    precision: precisionOf(data.points.map((p) => p.value)),
-    points: data.points.map((p) => ({ time: p.time, value: p.value })),
-  }))
+/** Values relative to the first one, as an index starting at 100. */
+export function rebase(points: TimeValue[]): TimeValue[] {
+  const base = points.find((p) => p.value !== 0)?.value
+  if (base === undefined) return []
+  return points.map((p) => ({ time: p.time, value: (p.value / base) * 100 }))
+}
+
+/** Change since the first value, in percent (first point is 0%). */
+export function percentChange(points: TimeValue[]): TimeValue[] {
+  return rebase(points).map((p) => ({ time: p.time, value: p.value - 100 }))
+}
+
+/** Percentage change from the first to the last value, or null if there's too little data. */
+export function changeOver(points: TimeValue[]): number | null {
+  const first = points[0]?.value
+  const last = points.at(-1)?.value
+  if (first === undefined || last === undefined || first === 0 || points.length < 2) return null
+  return (last / first - 1) * 100
 }

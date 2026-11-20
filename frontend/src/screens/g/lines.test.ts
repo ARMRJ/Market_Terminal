@@ -1,21 +1,6 @@
-import type { SeriesData } from '@/api/client'
-import { precisionOf, toLines } from './lines'
+import { changeOver, percentChange, precisionOf, rebase } from './lines'
 
-const series = (id: string, values: number[]): SeriesData => ({
-  series: {
-    id,
-    title: id,
-    unit: '',
-    frequency: '',
-    description: '',
-    sources: [],
-    first_date: null,
-    last_date: null,
-    as_of: null,
-    last_ingest: null,
-  },
-  points: values.map((value, i) => ({ time: `2026-11-${10 + i}`, value })),
-})
+const pts = (...values: number[]) => values.map((value, i) => ({ time: `2026-11-1${i}`, value }))
 
 describe('precisionOf', () => {
   it('uses the most decimals present', () => {
@@ -32,24 +17,46 @@ describe('precisionOf', () => {
   })
 })
 
-describe('toLines', () => {
-  const palette = ['#a', '#b']
+/** Compare number lists with a tolerance: these are floating-point ratios. */
+function expectClose(actual: number[], expected: number[]) {
+  expect(actual).toHaveLength(expected.length)
+  actual.forEach((v, i) => {
+    expect(v).toBeCloseTo(expected[i] ?? Number.NaN, 9)
+  })
+}
 
-  it('puts the second series on the left axis and the rest on the right', () => {
-    const lines = toLines(
-      [series('FX:USDCAD', [1.4]), series('RATE:CA', [2.5]), series('X', [1])],
-      palette,
+describe('rebase and percentChange', () => {
+  it('indexes to 100 at the first value', () => {
+    expectClose(
+      rebase(pts(50, 55, 40)).map((p) => p.value),
+      [100, 110, 80],
     )
-    expect(lines.map((l) => l.axis)).toEqual(['right', 'left', 'right'])
   })
 
-  it('cycles the palette and keeps points', () => {
-    const lines = toLines([series('A', [1.25, 1.5]), series('B', [2]), series('C', [3])], palette)
-    expect(lines.map((l) => l.color)).toEqual(['#a', '#b', '#a'])
-    expect(lines[0]?.points).toEqual([
-      { time: '2026-11-10', value: 1.25 },
-      { time: '2026-11-11', value: 1.5 },
-    ])
-    expect(lines[0]?.precision).toBe(2)
+  it('expresses change since the first value in percent', () => {
+    expectClose(
+      percentChange(pts(50, 55, 40)).map((p) => p.value),
+      [0, 10, -20],
+    )
+  })
+
+  it('skips a zero base rather than dividing by zero', () => {
+    expect(rebase(pts(0, 2, 4)).map((p) => p.value)).toEqual([0, 100, 200])
+  })
+
+  it('returns nothing for an all-zero or empty series', () => {
+    expect(rebase(pts(0, 0))).toEqual([])
+    expect(rebase([])).toEqual([])
+  })
+})
+
+describe('changeOver', () => {
+  it('is the first-to-last change in percent', () => {
+    expect(changeOver(pts(200, 210, 250))).toBeCloseTo(25)
+  })
+
+  it('is null with fewer than two points', () => {
+    expect(changeOver(pts(1))).toBeNull()
+    expect(changeOver([])).toBeNull()
   })
 })

@@ -1,6 +1,6 @@
 # Market Terminal
 
-Personal Bloomberg-style market data web app. Status: phase 2 (walking skeleton: Bank of Canada USD/CAD → DuckDB → API → G) done and verified live. Next: phase 3. See Roadmap.
+Personal Bloomberg-style market data web app. Status: phase 3a (yfinance market data, candles, panes, rebase/%/log, date ranges in G) built; live check pending on the user's machine. See Roadmap.
 
 ## Commands
 Run `make help`. Main ones: `make install`, `make dev` (browser at http://127.0.0.1:5173), `make desktop`, `make desktop-dev`, `make test`, `make lint`, `make format`, `make ingest`, `make gen-client`.
@@ -20,7 +20,7 @@ Run `make help`. Main ones: `make install`, `make dev` (browser at http://127.0.
 ```
 backend/src/market_terminal/   app.py (factory, lifespan, token middleware), config.py, catalog.py (known series)
   domain/                      models (Observation, SeriesDef, IngestRun) and ports (SeriesProvider)
-  adapters/                    one module per provider (boc.py); default_providers()
+  adapters/                    one module per provider (boc.py, yahoo.py); default_providers()
   store/                       SeriesStore (DuckDB) + numbered SQL migrations
   ingest/                      IngestService, scheduler, `python -m market_terminal.ingest`
   api/                         routers (health, series); response models are the API contract
@@ -62,10 +62,15 @@ Each screen opens inside the current tab as a panel; a tab can hold several pane
 - Clicking a row can open G for that symbol.
 
 ### G: graph
-- Plots multiple time series against each other on one chart. Any series from any source can be mixed (e.g. a stock vs a Bank of Canada rate vs a crypto pair vs a Statistics Canada series).
-- Needs: dual/multiple y-axes, rebase-to-100 and % change views, log scale, date range selector, and derived series (spread, ratio, difference between two series).
+- Plots one or more series: `AAPL G`, `AAPL MSFT RY.TO G`, `USDCAD G`. Any series from any source can be mixed. Unknown tickers are added on demand (docs/adr/0004).
+- Built (3a): date ranges (1M 3M 6M YTD 1Y 5Y MAX), modes Price / =100 (rebase) / % (change since range start), Lin/Log, Candles/Line.
+  - Price mode: series with the same currency/unit share a pane and axis; other units get their own pane. Candles only for a single bar series in its pane.
+  - Rebase and % modes: one pane, lines, on dividend-adjusted closes (total return) from the range start. Log is off in % mode.
+  - Legend: last price, change over the range (total return for bar series), data date, fetch time, source, fetch errors, refresh.
+  - Logic is pure and tested in `screens/g/plot.ts` and `lines.ts`; `charts/timeSeriesChart.ts` only draws a `Plot`.
+- Planned (3b): derived series (spread, ratio, difference), frequency alignment, series search.
 - Series come through the generic `get_series` contract using our own series ids, so G never knows which provider or frequency produced them. The API aligns series of different frequencies (daily prices vs monthly macro) by resampling, with the method shown to the user.
-- Chart settings (series list, axes, range) are saved per panel and restored with the tab.
+- Chart settings (series list, range, mode, scale, style) are per panel; saved with the tab in phase 5 (component state for now).
 - Charting: TradingView Lightweight Charts (see docs/adr/0003). Built-in log, % and rebase-to-100 scales; panes for different units; max two visible y-axes per pane. Downsample long histories (LTTB) before plotting.
 
 ### GP: price graph with technical analysis (planned, phase 4)
@@ -97,6 +102,7 @@ Each screen opens inside the current tab as a panel; a tab can hold several pane
 - Design the store now so a `trades` table can be added without reshaping market-data tables.
 
 ## Data sources
+- Yahoo Finance via `yfinance` (adapters/yahoo.py): stocks, ETFs, indices, crypto, FX, as daily OHLC bars. Unofficial; personal use only. Candles use split-adjusted prices, comparisons use dividend-adjusted close (docs/adr/0004).
 - OpenBB Open Data Platform (`pip install openbb`, `openbb-api`) is an optional adapter for fast prototyping across many sources. It is not the foundation and must be removable without touching anything else. OpenBB Workspace (its UI) is not part of the open-source platform as far as we checked.
 - Official macro sources are called directly through their own adapters: Bank of Canada (Valet API), ECB (SDMX data API), Statistics Canada (Web Data Service).
 - Licensing: many free equity/crypto sources (e.g. yfinance) are scraped or not licensed for redistribution. Fine for personal use. If other people ever use the app, we need commercial licenses (e.g. Polygon, Databento, IEX).
@@ -105,7 +111,7 @@ Each screen opens inside the current tab as a panel; a tab can hold several pane
 - Every stored value carries its source and an as-of timestamp, and the UI shows them. Never show stale data silently.
 - Store timestamps in UTC, display local. Use exchange calendars (`exchange_calendars`) so market holidays aren't treated as missing data.
 - Macro data gets revised: keep release date separate from reference period; decide latest-only vs all vintages before the StatCan/ECB adapters.
-- Corporate actions (splits, dividends, ticker changes): decide adjusted vs raw prices before MON/P&L.
+- Corporate actions: decided for charts (split-adjusted candles, dividend-adjusted comparisons; docs/adr/0004). Still open for P&L: ticker changes, and how splits apply to imported trades.
 - One base currency (CAD) and one FX source for conversions.
 - Check free-source coverage of the actual symbols (TSX, options) before building screens on them.
 - Back up the database and imported broker files. Add a health screen showing each provider's last successful ingest and errors.
@@ -115,8 +121,10 @@ Each screen opens inside the current tab as a panel; a tab can hold several pane
 0. Foundations: repo, venv + Vite, Makefile, CI, ADRs. **Done.**
 1. Shell spike: frameless pywebview window, Chrome-style tabs, command bar with screen registry, status bar. **Done**, verified on Hyprland (window findings in docs/adr/0002).
 2. Walking skeleton: Bank of Canada adapter → ingest → DuckDB → `/api/series` → G plots one series. **Done** with USD/CAD (`USDCAD G`), verified with live Bank of Canada data.
-3. G complete: multiple series and axes, alignment, rebase/% change/log, spread/ratio; ECB and StatCan adapters.
-4. MON: equity/crypto adapter (OpenBB or direct), AG Grid watchlist, polling, row click opens G.
+3. G complete.
+   - 3a: yfinance adapter, OHLC bars, tickers on demand, candles, panes per unit, rebase/%/log, date ranges. **Built**; live check pending.
+   - 3b: spreads/ratios, frequency alignment, series search, more macro adapters (BoC rates, StatCan, ECB).
+4. MON + GP: AG Grid watchlist on the yfinance data, polling, row click opens G.
 5. Workspaces: persist and restore tabs and panels through the backend (state already has a `version` field).
 6. Broker import: parser for the user's broker, idempotent import, positions and P&L.
 7. Packaging: PyInstaller build.

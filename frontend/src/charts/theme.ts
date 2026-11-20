@@ -8,6 +8,8 @@ export interface ChartTheme {
   crosshair: string
   labelBackground: string
   fontFamily: string
+  up: string
+  down: string
   series: string[]
 }
 
@@ -27,6 +29,8 @@ export function readChartTheme(): ChartTheme {
     crosshair: token('--color-border-strong', '#343b47'),
     labelBackground: token('--color-surface-3', '#222833'),
     fontFamily: token('--font-mono', 'monospace'),
+    up: token('--color-up', '#2db87d'),
+    down: token('--color-down', '#e5534b'),
     series: Array.from({ length: SERIES_TOKENS }, (_, i) =>
       token(`--color-series-${i + 1}`, '#4c8dff'),
     ),

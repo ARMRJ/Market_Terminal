@@ -46,6 +46,49 @@
             }
           }
         }
+      },
+      "post": {
+        "tags": [
+          "series"
+        ],
+        "summary": "Add Series",
+        "description": "Register a ticker on first use and fetch its history. Returns the existing series if\nit is already known. 404 if no provider knows it; 502 if the provider can't be reached.",
+        "operationId": "add_series_api_series_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddSeries"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeriesInfo"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No provider knows the symbol"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/series/{series_id}": {
@@ -54,7 +97,7 @@
           "series"
         ],
         "summary": "Get Series",
-        "description": "Values for one series. `series_id` may be our id (FX:USDCAD) or its code (USDCAD).",
+        "description": "Data for one series. `series_id` may be our id (EQ:AAPL) or its code (AAPL).",
         "operationId": "get_series_api_series__series_id__get",
         "parameters": [
           {
@@ -112,6 +155,9 @@
               }
             }
           },
+          "404": {
+            "description": "Unknown series"
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -155,6 +201,9 @@
               }
             }
           },
+          "404": {
+            "description": "Unknown series"
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -171,6 +220,70 @@
   },
   "components": {
     "schemas": {
+      "AddSeries": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol"
+        ],
+        "title": "AddSeries"
+      },
+      "BarOut": {
+        "properties": {
+          "time": {
+            "type": "string",
+            "format": "date",
+            "title": "Time"
+          },
+          "open": {
+            "type": "number",
+            "title": "Open"
+          },
+          "high": {
+            "type": "number",
+            "title": "High"
+          },
+          "low": {
+            "type": "number",
+            "title": "Low"
+          },
+          "close": {
+            "type": "number",
+            "title": "Close"
+          },
+          "adj_close": {
+            "type": "number",
+            "title": "Adj Close"
+          },
+          "volume": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volume"
+          }
+        },
+        "type": "object",
+        "required": [
+          "time",
+          "open",
+          "high",
+          "low",
+          "close",
+          "adj_close",
+          "volume"
+        ],
+        "title": "BarOut"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -268,12 +381,27 @@
             },
             "type": "array",
             "title": "Points"
+          },
+          "bars": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BarOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bars"
           }
         },
         "type": "object",
         "required": [
           "series",
-          "points"
+          "points",
+          "bars"
         ],
         "title": "SeriesData"
       },
@@ -287,9 +415,21 @@
             "type": "string",
             "title": "Title"
           },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "values",
+              "bars"
+            ],
+            "title": "Kind"
+          },
           "unit": {
             "type": "string",
             "title": "Unit"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
           },
           "frequency": {
             "type": "string",
@@ -357,7 +497,9 @@
         "required": [
           "id",
           "title",
+          "kind",
           "unit",
+          "currency",
           "frequency",
           "description",
           "sources",

@@ -7,13 +7,24 @@ const POLL_MS = 10 * 60_000
 
 export const seriesKey = (id: string) => ['series', id.toUpperCase()] as const
 
+function getSeries(id: string, signal: AbortSignal) {
+  return api.GET('/api/series/{series_id}', { params: { path: { series_id: id } }, signal })
+}
+
+/**
+ * Load a series. If the backend doesn't know it yet (404), ask it to add the ticker
+ * (looked up with the provider, history downloaded), then load it.
+ */
 async function fetchSeries(id: string, signal: AbortSignal): Promise<SeriesData> {
-  const { data, error } = await api.GET('/api/series/{series_id}', {
-    params: { path: { series_id: id } },
-    signal,
-  })
-  if (error || !data) throw new Error(errorMessage(error, `Could not load ${id}`))
-  return data
+  let result = await getSeries(id, signal)
+  if (result.response.status === 404) {
+    const added = await api.POST('/api/series', { body: { symbol: id }, signal })
+    if (added.error || !added.data) throw new Error(errorMessage(added.error, `Unknown ${id}`))
+    result = await getSeries(added.data.id, signal)
+  }
+  if (result.error || !result.data)
+    throw new Error(errorMessage(result.error, `Could not load ${id}`))
+  return result.data
 }
 
 export function useSeries(ids: string[]) {

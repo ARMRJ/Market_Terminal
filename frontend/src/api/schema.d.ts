@@ -31,7 +31,12 @@ export interface paths {
         /** List Series */
         get: operations["list_series_api_series_get"];
         put?: never;
-        post?: never;
+        /**
+         * Add Series
+         * @description Register a ticker on first use and fetch its history. Returns the existing series if
+         *     it is already known. 404 if no provider knows it; 502 if the provider can't be reached.
+         */
+        post: operations["add_series_api_series_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -47,7 +52,7 @@ export interface paths {
         };
         /**
          * Get Series
-         * @description Values for one series. `series_id` may be our id (FX:USDCAD) or its code (USDCAD).
+         * @description Data for one series. `series_id` may be our id (EQ:AAPL) or its code (AAPL).
          */
         get: operations["get_series_api_series__series_id__get"];
         put?: never;
@@ -82,6 +87,31 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AddSeries */
+        AddSeries: {
+            /** Symbol */
+            symbol: string;
+        };
+        /** BarOut */
+        BarOut: {
+            /**
+             * Time
+             * Format: date
+             */
+            time: string;
+            /** Open */
+            open: number;
+            /** High */
+            high: number;
+            /** Low */
+            low: number;
+            /** Close */
+            close: number;
+            /** Adj Close */
+            adj_close: number;
+            /** Volume */
+            volume: number | null;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -123,6 +153,8 @@ export interface components {
             series: components["schemas"]["SeriesInfo"];
             /** Points */
             points: components["schemas"]["Point"][];
+            /** Bars */
+            bars: components["schemas"]["BarOut"][] | null;
         };
         /** SeriesInfo */
         SeriesInfo: {
@@ -130,8 +162,15 @@ export interface components {
             id: string;
             /** Title */
             title: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "values" | "bars";
             /** Unit */
             unit: string;
+            /** Currency */
+            currency: string;
             /** Frequency */
             frequency: string;
             /** Description */
@@ -208,6 +247,46 @@ export interface operations {
             };
         };
     };
+    add_series_api_series_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddSeries"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeriesInfo"];
+                };
+            };
+            /** @description No provider knows the symbol */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_series_api_series__series_id__get: {
         parameters: {
             query?: {
@@ -230,6 +309,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SeriesData"];
                 };
+            };
+            /** @description Unknown series */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -261,6 +347,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SeriesInfo"];
                 };
+            };
+            /** @description Unknown series */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
