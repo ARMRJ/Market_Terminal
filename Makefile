@@ -5,7 +5,7 @@ PY   := $(VENV)/bin/python
 BIN  := $(VENV)/bin
 API_PORT := 8765
 
-.PHONY: help install dev api web desktop desktop-dev build test lint format typecheck ingest gen-client
+.PHONY: help install dev api web desktop desktop-dev build test lint format typecheck ingest gen-client check-yahoo
 
 help:
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -32,6 +32,9 @@ desktop-dev: ## Desktop app with hot reload (starts Vite if it isn't running)
 
 ingest: ## Fetch data now for all series, or SERIES="FX:USDCAD" (close the app first)
 	$(PY) -m market_terminal.ingest $(SERIES)
+
+check-yahoo: ## Test Yahoo Finance directly, bypassing the app: make check-yahoo SYMBOL=AAPL
+	$(PY) -c "from market_terminal.adapters.yahoo import YahooFinance as Y; y = Y(); print(y.lookup('$(or $(SYMBOL),AAPL)')); print(len(y.fetch('$(or $(SYMBOL),AAPL)').bars), 'bars')"
 
 gen-client: ## Regenerate the TypeScript API types from the backend's OpenAPI schema
 	$(PY) -c "import json; from market_terminal.app import create_app; print(json.dumps(create_app().openapi(), indent=2))" > frontend/openapi.json
