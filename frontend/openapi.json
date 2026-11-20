@@ -91,6 +91,67 @@
         }
       }
     },
+    "/api/series/search": {
+      "get": {
+        "tags": [
+          "series"
+        ],
+        "summary": "Search Series",
+        "description": "Known series matching `q` (by code, id or title). Tickers not yet added are not\nlisted here; typing one in G adds it.",
+        "operationId": "search_series_api_series_search_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "default": "",
+              "title": "Q"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SeriesInfo"
+                  },
+                  "title": "Response Search Series Api Series Search Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/series/{series_id}": {
       "get": {
         "tags": [

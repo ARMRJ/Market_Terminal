@@ -131,6 +131,17 @@ def list_series(store: StoreDep) -> list[SeriesInfo]:
     return [_info(store, s) for s in store.list_series()]
 
 
+@router.get("/search")
+def search_series(
+    store: StoreDep,
+    q: Annotated[str, Query(max_length=100)] = "",
+    limit: int = Query(20, ge=1, le=50),
+) -> list[SeriesInfo]:
+    """Known series matching `q` (by code, id or title). Tickers not yet added are not
+    listed here; typing one in G adds it."""
+    return [_info(store, s) for s in store.search(q, limit)]
+
+
 @router.post("", responses={404: {"description": "No provider knows the symbol"}})
 def add_series(body: AddSeries, ingest: IngestDep, store: StoreDep) -> SeriesInfo:
     """Register a ticker on first use and fetch its history. Returns the existing series if

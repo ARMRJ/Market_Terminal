@@ -132,6 +132,30 @@ class SeriesStore:
         ]
         return matches[0] if len(matches) == 1 else None
 
+    def search(self, query: str, limit: int = 20) -> list[SeriesDef]:
+        """Series whose id, provider code or title match every word of `query`, best first:
+        exact code, then code prefix, then id/title word matches. Empty query lists nothing."""
+        words = query.upper().split()
+        if not words:
+            return []
+        scored: list[tuple[int, str, SeriesDef]] = []
+        for s in self.list_series():
+            code = s.series_id.split(":", 1)[-1].upper()
+            haystack = f"{s.series_id} {s.provider_code} {s.title}".upper()
+            if not all(w in haystack for w in words):
+                continue
+            if code == words[0] or s.provider_code.upper() == words[0]:
+                rank = 0
+            elif code.startswith(words[0]):
+                rank = 1
+            elif any(t.startswith(words[0]) for t in s.title.upper().split()):
+                rank = 2
+            else:
+                rank = 3
+            scored.append((rank, s.series_id, s))
+        scored.sort(key=lambda t: (t[0], t[1]))
+        return [s for _, _, s in scored[:limit]]
+
     # -- observations -------------------------------------------------------------------
 
     def upsert_observations(

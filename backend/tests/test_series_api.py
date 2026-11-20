@@ -57,3 +57,14 @@ def test_refresh_reports_provider_errors(client: TestClient, fake_provider: Fake
     assert info["last_ingest"]["status"] == "error"
     assert "network down" in info["last_ingest"]["error"]
     assert info["as_of"] is None
+
+
+def test_search_matches_code_id_and_title(client: TestClient) -> None:
+    def ids(q: str) -> list[str]:
+        return [h["id"] for h in client.get("/api/series/search", params={"q": q}).json()]
+
+    assert ids("usdcad") == ["FX:USDCAD"]
+    assert ids("FX:USD") == ["FX:USDCAD"]
+    assert ids("usd/cad") == ["FX:USDCAD"]
+    assert ids("nomatch") == []
+    assert ids("") == []
