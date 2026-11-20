@@ -7,8 +7,8 @@ from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
-from market_terminal.domain.models import IngestRun
-from market_terminal.domain.ports import SeriesProvider
+from market_terminal.domain.models import IngestRun, SeriesDef
+from market_terminal.domain.ports import SeriesProvider, SymbolLookup
 from market_terminal.store import SeriesStore
 
 log = logging.getLogger(__name__)
@@ -47,9 +47,10 @@ class IngestService:
             log.warning("ingest %s failed: %s", series_id, exc)
             return self._record(series_id, started, 0, f"{type(exc).__name__}: {exc}")
 
+        fetched_at = self._now()
         rows = self._store.upsert_observations(
-            series_id, fetched.observations, provider.source_label, self._now()
-        )
+            series_id, fetched.observations, provider.source_label, fetched_at
+        ) + self._store.upsert_bars(series_id, fetched.bars, provider.source_label, fetched_at)
         # Keep provider metadata when it publishes some; our catalog title stays.
         self._store.upsert_series(
             replace(
@@ -60,6 +61,38 @@ class IngestService:
             )
         )
         return self._record(series_id, started, rows, None)
+
+    def register(self, symbol: str) -> SeriesDef | None:
+        """Find `symbol` in the registry, or register it from the first provider that knows
+        it and ingest its history. None if no provider knows it.
+
+        Raises whatever the provider raises if it can't be reached (the caller reports it).
+        """
+        existing = self._store.resolve(symbol)
+        if existing is not None:
+            return existing
+        for provider in self._providers.values():
+            if not isinstance(provider, SymbolLookup):
+                continue
+            info = provider.lookup(symbol)
+            if info is None:
+                continue
+            series = SeriesDef(
+                series_id=info.series_id,
+                provider=provider.name,
+                provider_code=info.symbol,
+                title=info.title,
+                unit=info.currency,
+                frequency="Daily",
+                description=info.exchange,
+                kind="bars",
+                currency=info.currency,
+            )
+            self._store.upsert_series(series)
+            log.info("registered %s from %s", series.series_id, provider.name)
+            self.ingest(series.series_id)
+            return series
+        return None
 
     def ingest_all(self) -> list[IngestRun]:
         return [self.ingest(s.series_id) for s in self._store.list_series()]

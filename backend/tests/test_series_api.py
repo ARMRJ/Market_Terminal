@@ -45,10 +45,10 @@ def test_resolves_short_code_and_filters_range(client: TestClient) -> None:
     assert [p["time"] for p in data["points"]] == ["2026-11-17", "2026-11-18"]
 
 
-def test_unknown_series_is_404_with_suggestions(client: TestClient) -> None:
+def test_unknown_series_is_404(client: TestClient) -> None:
     response = client.get("/api/series/EURCAD")
     assert response.status_code == 404
-    assert "FX:USDCAD" in response.json()["detail"]
+    assert "EURCAD" in response.json()["detail"]
 
 
 def test_refresh_reports_provider_errors(client: TestClient, fake_provider: FakeProvider) -> None:

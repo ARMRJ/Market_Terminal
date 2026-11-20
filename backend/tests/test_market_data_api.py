@@ -1,0 +1,89 @@
+"""Adding tickers on demand and reading bars through the API, with a fake Yahoo client."""
+
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from market_terminal.adapters.yahoo import YahooFinance
+from market_terminal.app import create_app
+from market_terminal.config import Settings
+from tests.conftest import FakeProvider
+from tests.test_yahoo_adapter import FakeYahoo
+
+
+@pytest.fixture
+def yahoo() -> FakeYahoo:
+    return FakeYahoo()
+
+
+@pytest.fixture
+def client(tmp_path: Path, fake_provider: FakeProvider, yahoo: FakeYahoo) -> Iterator[TestClient]:
+    settings = Settings(data_dir=tmp_path, scheduler_enabled=False)
+    providers = {"boc": fake_provider, "yfinance": YahooFinance(yahoo)}
+    with TestClient(create_app(settings, providers=providers)) as test_client:
+        yield test_client
+
+
+def test_add_registers_and_ingests_history(client: TestClient) -> None:
+    response = client.post("/api/series", json={"symbol": "aapl"})
+    assert response.status_code == 200
+    info = response.json()
+    assert info["id"] == "EQ:AAPL"
+    assert info["kind"] == "bars" and info["currency"] == "USD"
+    assert info["title"] == "Apple Inc."
+    assert info["sources"] == ["Yahoo Finance"]
+    assert info["last_date"] == "2026-11-18"
+
+
+def test_add_is_idempotent(client: TestClient, yahoo: FakeYahoo) -> None:
+    client.post("/api/series", json={"symbol": "AAPL"})
+    client.post("/api/series", json={"symbol": "AAPL"})
+    assert len(yahoo.calls) == 1  # second add found it in the registry
+
+
+def test_bars_series_returns_candles_and_close_line(client: TestClient) -> None:
+    client.post("/api/series", json={"symbol": "AAPL"})
+    data = client.get("/api/series/AAPL").json()
+    assert data["series"]["id"] == "EQ:AAPL"
+    assert [p["value"] for p in data["points"]] == [228.1, 230.4, 232.7]  # close, as quoted
+    first = data["bars"][0]
+    assert first == {
+        "time": "2026-11-16",
+        "open": 226.5,
+        "high": 228.9,
+        "low": 225.0,
+        "close": 228.1,
+        "adj_close": 227.6,
+        "volume": 48_000_000,
+    }
+
+
+def test_values_series_has_no_bars(client: TestClient) -> None:
+    client.post("/api/series/FX:USDCAD/refresh")
+    data = client.get("/api/series/FX:USDCAD").json()
+    assert data["bars"] is None and data["series"]["kind"] == "values"
+
+
+def test_unknown_symbol_is_404(client: TestClient, yahoo: FakeYahoo) -> None:
+    yahoo.meta = {}
+    response = client.post("/api/series", json={"symbol": "NOPE"})
+    assert response.status_code == 404
+    assert "NOPE" in response.json()["detail"]
+
+
+def test_unreachable_provider_is_502(client: TestClient, yahoo: FakeYahoo) -> None:
+    def boom(symbol: str) -> dict[str, object]:
+        raise ConnectionError("network down")
+
+    yahoo.metadata = boom  # type: ignore[method-assign]
+    response = client.post("/api/series", json={"symbol": "AAPL"})
+    assert response.status_code == 502
+    assert "network down" in response.json()["detail"]
+
+
+def test_known_catalog_series_never_hits_yahoo(client: TestClient, yahoo: FakeYahoo) -> None:
+    response = client.post("/api/series", json={"symbol": "USDCAD"})
+    assert response.json()["id"] == "FX:USDCAD"
+    assert yahoo.calls == []

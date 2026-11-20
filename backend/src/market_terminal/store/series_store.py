@@ -14,7 +14,7 @@ from pathlib import Path
 
 import duckdb
 
-from market_terminal.domain.models import IngestRun, Observation, SeriesDef
+from market_terminal.domain.models import Bar, IngestRun, Observation, SeriesDef
 
 MIGRATIONS_PACKAGE = "market_terminal.store.migrations"
 
@@ -83,11 +83,15 @@ class SeriesStore:
         with self._lock:
             self._conn.execute(
                 """
-                INSERT INTO series_registry VALUES (?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO series_registry
+                    (series_id, provider, provider_code, title, unit, frequency, description,
+                     kind, currency)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT (series_id) DO UPDATE SET
                     provider = excluded.provider, provider_code = excluded.provider_code,
                     title = excluded.title, unit = excluded.unit,
-                    frequency = excluded.frequency, description = excluded.description
+                    frequency = excluded.frequency, description = excluded.description,
+                    kind = excluded.kind, currency = excluded.currency
                 """,
                 [
                     series.series_id,
@@ -97,14 +101,16 @@ class SeriesStore:
                     series.unit,
                     series.frequency,
                     series.description,
+                    series.kind,
+                    series.currency,
                 ],
             )
 
     def list_series(self) -> list[SeriesDef]:
         with self._lock:
             rows = self._conn.execute(
-                "SELECT series_id, provider, provider_code, title, unit, frequency, description "
-                "FROM series_registry ORDER BY series_id"
+                "SELECT series_id, provider, provider_code, title, unit, frequency, description, "
+                "kind, currency FROM series_registry ORDER BY series_id"
             ).fetchall()
         return [SeriesDef(*row) for row in rows]
 
@@ -167,18 +173,88 @@ class SeriesStore:
             ).fetchall()
         return [Observation(date=d, value=v) for d, v in rows]
 
+    # -- bars -------------------------------------------------------------------------
+
+    def upsert_bars(
+        self, series_id: str, bars: Iterable[Bar], source: str, fetched_at: datetime
+    ) -> int:
+        """Insert or replace bars by date. Returns rows written."""
+        ts = _to_db(fetched_at)
+        rows = [
+            (series_id, b.date, b.open, b.high, b.low, b.close, b.adj_close, b.volume, source, ts)
+            for b in bars
+        ]
+        if not rows:
+            return 0
+        with self._lock:
+            self._conn.executemany(
+                """
+                INSERT INTO bars VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (series_id, bar_date) DO UPDATE SET
+                    open = excluded.open, high = excluded.high, low = excluded.low,
+                    close = excluded.close, adj_close = excluded.adj_close,
+                    volume = excluded.volume, source = excluded.source,
+                    fetched_at = excluded.fetched_at
+                """,
+                rows,
+            )
+        return len(rows)
+
+    def bars(self, series_id: str, start: date | None = None, end: date | None = None) -> list[Bar]:
+        with self._lock:
+            rows = self._conn.execute(
+                """
+                SELECT bar_date, open, high, low, close, adj_close, volume FROM bars
+                WHERE series_id = ?
+                  AND (?::DATE IS NULL OR bar_date >= ?::DATE)
+                  AND (?::DATE IS NULL OR bar_date <= ?::DATE)
+                ORDER BY bar_date
+                """,
+                [series_id, start, start, end, end],
+            ).fetchall()
+        return [Bar(*row) for row in rows]
+
+    # -- across both kinds --------------------------------------------------------------
+
     def last_date(self, series_id: str) -> date | None:
         with self._lock:
             row = self._conn.execute(
-                "SELECT max(obs_date) FROM observations WHERE series_id = ?", [series_id]
+                """
+                SELECT max(d) FROM (
+                    SELECT max(obs_date) AS d FROM observations WHERE series_id = ?
+                    UNION ALL
+                    SELECT max(bar_date) AS d FROM bars WHERE series_id = ?
+                )
+                """,
+                [series_id, series_id],
             ).fetchone()
         return row[0] if row else None
+
+    def date_range(self, series_id: str) -> tuple[date | None, date | None]:
+        """First and last date with data, from whichever table holds the series."""
+        with self._lock:
+            row = self._conn.execute(
+                """
+                SELECT min(d), max(d) FROM (
+                    SELECT obs_date AS d FROM observations WHERE series_id = ?
+                    UNION ALL
+                    SELECT bar_date AS d FROM bars WHERE series_id = ?
+                )
+                """,
+                [series_id, series_id],
+            ).fetchone()
+        return (row[0], row[1]) if row else (None, None)
 
     def sources(self, series_id: str) -> list[str]:
         with self._lock:
             rows = self._conn.execute(
-                "SELECT DISTINCT source FROM observations WHERE series_id = ? ORDER BY source",
-                [series_id],
+                """
+                SELECT source FROM observations WHERE series_id = ?
+                UNION
+                SELECT source FROM bars WHERE series_id = ?
+                ORDER BY source
+                """,
+                [series_id, series_id],
             ).fetchall()
         return [r[0] for r in rows]
 

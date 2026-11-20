@@ -1,7 +1,9 @@
-"""Series endpoints. They read only from the store; refresh goes through IngestService."""
+"""Series endpoints. Reads come only from the store; adding and refreshing go through
+IngestService, which is the only code that talks to providers."""
 
+import logging
 from datetime import date, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
@@ -11,9 +13,10 @@ from market_terminal.ingest import IngestService
 from market_terminal.store import SeriesStore
 
 router = APIRouter(prefix="/series", tags=["series"])
+log = logging.getLogger(__name__)
 
 
-# -- response models (the API contract; the TS client is generated from these) ---------
+# -- request/response models (the API contract; the TS client is generated from these) -
 
 
 class IngestStatus(BaseModel):
@@ -26,7 +29,10 @@ class IngestStatus(BaseModel):
 class SeriesInfo(BaseModel):
     id: str
     title: str
+    #: "values": one number per date. "bars": daily OHLCV (stocks, ETFs, crypto, indices).
+    kind: Literal["values", "bars"]
     unit: str
+    currency: str
     frequency: str
     description: str
     #: Who supplied the stored values, e.g. ["Bank of Canada"]. Empty until first ingest.
@@ -43,9 +49,29 @@ class Point(BaseModel):
     value: float
 
 
+class BarOut(BaseModel):
+    time: date
+    open: float
+    high: float
+    low: float
+    #: Split-adjusted close, as quoted. What candles and price lines show.
+    close: float
+    #: Split- and dividend-adjusted close. What comparisons (rebase, % change) use.
+    adj_close: float
+    volume: float | None
+
+
 class SeriesData(BaseModel):
     series: SeriesInfo
+    #: The plain line: values, or the (split-adjusted) close for bar series.
     points: list[Point]
+    #: Daily bars for "bars" series, otherwise null.
+    bars: list[BarOut] | None
+
+
+class AddSeries(BaseModel):
+    #: A ticker as the provider knows it, e.g. "AAPL", "RY.TO", "BTC-USD", "^GSPC".
+    symbol: str
 
 
 # -- dependencies ----------------------------------------------------------------------
@@ -73,16 +99,18 @@ def _status(run: IngestRun | None) -> IngestStatus | None:
 
 def _info(store: SeriesStore, s: SeriesDef) -> SeriesInfo:
     ok = store.last_run(s.series_id, status="ok")
-    observations = store.observations(s.series_id)
+    first, last = store.date_range(s.series_id)
     return SeriesInfo(
         id=s.series_id,
         title=s.title,
+        kind=s.kind,
         unit=s.unit,
+        currency=s.currency,
         frequency=s.frequency,
         description=s.description,
         sources=store.sources(s.series_id),
-        first_date=observations[0].date if observations else None,
-        last_date=observations[-1].date if observations else None,
+        first_date=first,
+        last_date=last,
         as_of=ok.finished_at if ok else None,
         last_ingest=_status(store.last_run(s.series_id)),
     )
@@ -91,8 +119,7 @@ def _info(store: SeriesStore, s: SeriesDef) -> SeriesInfo:
 def _resolve(store: SeriesStore, series_id: str) -> SeriesDef:
     series = store.resolve(series_id)
     if series is None:
-        known = ", ".join(s.series_id for s in store.list_series())
-        raise HTTPException(404, f"Unknown series {series_id}. Available: {known}")
+        raise HTTPException(404, f"Unknown series {series_id}")
     return series
 
 
@@ -104,22 +131,55 @@ def list_series(store: StoreDep) -> list[SeriesInfo]:
     return [_info(store, s) for s in store.list_series()]
 
 
-@router.get("/{series_id}")
+@router.post("", responses={404: {"description": "No provider knows the symbol"}})
+def add_series(body: AddSeries, ingest: IngestDep, store: StoreDep) -> SeriesInfo:
+    """Register a ticker on first use and fetch its history. Returns the existing series if
+    it is already known. 404 if no provider knows it; 502 if the provider can't be reached."""
+    symbol = body.symbol.strip()
+    if not symbol:
+        raise HTTPException(422, "symbol is empty")
+    try:
+        series = ingest.register(symbol)
+    except Exception as exc:
+        log.warning("lookup of %s failed: %s", symbol, exc)
+        raise HTTPException(502, f"Could not look up {symbol}: {exc}") from exc
+    if series is None:
+        raise HTTPException(404, f"Unknown symbol {symbol}: not in the catalog or on Yahoo Finance")
+    return _info(store, series)
+
+
+@router.get("/{series_id}", responses={404: {"description": "Unknown series"}})
 def get_series(
     series_id: str,
     store: StoreDep,
     start: Annotated[date | None, Query()] = None,
     end: Annotated[date | None, Query()] = None,
 ) -> SeriesData:
-    """Values for one series. `series_id` may be our id (FX:USDCAD) or its code (USDCAD)."""
+    """Data for one series. `series_id` may be our id (EQ:AAPL) or its code (AAPL)."""
     series = _resolve(store, series_id)
+    if series.kind == "bars":
+        bars = [
+            BarOut(
+                time=b.date,
+                open=b.open,
+                high=b.high,
+                low=b.low,
+                close=b.close,
+                adj_close=b.adj_close,
+                volume=b.volume,
+            )
+            for b in store.bars(series.series_id, start, end)
+        ]
+        points = [Point(time=b.time, value=b.close) for b in bars]
+        return SeriesData(series=_info(store, series), points=points, bars=bars)
+
     points = [
         Point(time=o.date, value=o.value) for o in store.observations(series.series_id, start, end)
     ]
-    return SeriesData(series=_info(store, series), points=points)
+    return SeriesData(series=_info(store, series), points=points, bars=None)
 
 
-@router.post("/{series_id}/refresh")
+@router.post("/{series_id}/refresh", responses={404: {"description": "Unknown series"}})
 def refresh_series(series_id: str, store: StoreDep, ingest: IngestDep) -> SeriesInfo:
     """Fetch from the provider now. Provider errors are reported in `last_ingest`."""
     series = _resolve(store, series_id)
