@@ -60,8 +60,16 @@ class _YFinanceClient:
         import yfinance as yf
         from yfinance.exceptions import YFTickerMissingError
 
+        ticker = yf.Ticker(symbol)
         try:
-            return yf.Ticker(symbol).get_history_metadata() or {}
+            md = dict(ticker.get_history_metadata() or {})
+            if md.get("instrumentType"):
+                return md
+            # get_history_metadata() swallows network errors and returns nothing, so empty
+            # metadata can mean "no such ticker" OR "Yahoo unreachable / rate-limiting".
+            # A strict request tells them apart: the second raises with the real reason.
+            ticker.history(period="5d", interval="1d", raise_errors=True)
+            return dict(ticker.get_history_metadata() or {})
         except YFTickerMissingError:
             return {}  # unknown ticker
 
