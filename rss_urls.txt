@@ -1,0 +1,54 @@
+# News feeds for the NEWS screen: one URL per line, optionally followed by a label that is
+# shown as the source. Lines starting with # are ignored. Edits apply at the next fetch.
+
+# Financial Times
+https://www.ft.com/myft/following/a1b54f5a-6e4b-4179-a471-5c12208ce1f8.rss myFT
+https://www.ft.com/markets?format=rss FT Markets
+https://www.ft.com/world?format=rss FT World
+
+# Wall Street Journal
+https://feeds.content.dowjones.io/public/rss/RSSMarketsMain WSJ Markets
+https://feeds.content.dowjones.io/public/rss/WSJcomUSBusiness WSJ Business
+https://feeds.content.dowjones.io/public/rss/RSSWorldNews WSJ World
+https://feeds.content.dowjones.io/public/rss/RSSWSJD WSJ Tech
+https://feeds.content.dowjones.io/public/rss/RSSOpinion WSJ Opinion
+
+# MarketWatch
+https://feeds.content.dowjones.io/public/rss/mw_topstories MarketWatch
+https://feeds.content.dowjones.io/public/rss/mw_realtimeheadlines MarketWatch Real-time
+https://feeds.content.dowjones.io/public/rss/mw_marketpulse MarketWatch MarketPulse
+https://feeds.content.dowjones.io/public/rss/mw_bulletins MarketWatch Bulletins
+
+# Yahoo Finance
+https://finance.yahoo.com/news/rssindex Yahoo Finance
+
+# Bloomberg
+https://feeds.bloomberg.com/markets/news.rss Bloomberg Markets
+https://feeds.bloomberg.com/economics/news.rss Bloomberg Economics
+https://feeds.bloomberg.com/technology/news.rss Bloomberg Tech
+
+# CNBC
+https://www.cnbc.com/id/100003114/device/rss/rss.html CNBC Top News
+https://www.cnbc.com/id/20910258/device/rss/rss.html CNBC Economy
+https://www.cnbc.com/id/10000664/device/rss/rss.html CNBC Finance
+https://www.cnbc.com/id/19854910/device/rss/rss.html CNBC Tech
+
+# Other publishers
+https://www.economist.com/finance-and-economics/rss.xml Economist Finance
+https://www.economist.com/business/rss.xml Economist Business
+https://seekingalpha.com/market_currents.xml Seeking Alpha
+https://www.investing.com/rss/news_25.rss Investing.com
+
+# Canada
+https://www.theglobeandmail.com/arc/outboundfeeds/rss/category/business/ Globe and Mail
+https://financialpost.com/feed Financial Post
+
+# Central banks, regulators, statistics
+https://www.federalreserve.gov/feeds/press_all.xml Federal Reserve
+https://www.sec.gov/news/pressreleases.rss SEC
+https://www.bankofcanada.ca/content_type/press-releases/feed/ Bank of Canada
+https://www.ecb.europa.eu/rss/press.html ECB
+https://www.bls.gov/feed/bls_latest.rss BLS
+
+# Google News search: change q= to follow any topic. Each item names its own publisher.
+https://news.google.com/rss/search?q=stock+market&hl=en-US&gl=US&ceid=US:en

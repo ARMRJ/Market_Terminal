@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+  <channel>
+    <title>WSJ.com: Markets</title>
+    <link>https://www.wsj.com/news/markets</link>
+    <item>
+      <title>Stocks Rally as Fed Signals Pause</title>
+      <link>https://www.wsj.com/finance/stocks/stocks-rally-fed-pause-1</link>
+      <description>&lt;p&gt;The S&amp;amp;P 500 rose &lt;b&gt;1.2%&lt;/b&gt; after the Fed&amp;#39;s decision.&lt;/p&gt;</description>
+      <pubDate>Mon, 21 Dec 2026 14:05:00 -0500</pubDate>
+      <guid isPermaLink="false">SB123</guid>
+    </item>
+    <item>
+      <title><![CDATA[Oil Slips <em>Again</em>]]></title>
+      <guid>https://www.wsj.com/finance/commodities/oil-slips-2</guid>
+      <dc:date>2026-12-21T18:30:00Z</dc:date>
+      <content:encoded><![CDATA[<div>Brent fell below $70.</div>]]></content:encoded>
+      <source url="https://www.reuters.com">Reuters</source>
+    </item>
+    <item>
+      <title>Duplicate of the first story</title>
+      <link>https://www.wsj.com/finance/stocks/stocks-rally-fed-pause-1</link>
+    </item>
+    <item>
+      <title>Script link is dropped</title>
+      <link>javascript:alert(1)</link>
+    </item>
+    <item>
+      <title>No date</title>
+      <link>http://example.com/no-date</link>
+      <pubDate>sometime</pubDate>
+    </item>
+  </channel>
+</rss>

@@ -10,12 +10,24 @@ export interface NativeApi {
   /** Resolves to whether the window is now maximized. */
   toggle_maximize(): Promise<boolean>
   close(): Promise<void>
+  /** Opens an http(s) link in the system browser. Resolves to whether it did. */
+  open_url(url: string): Promise<boolean>
 }
 
 declare global {
   interface Window {
     pywebview?: { api: NativeApi }
   }
+}
+
+/** Open a web link outside the app: the system browser on desktop, a new tab in a browser.
+ * Anything but http(s) is ignored (links can come from outside sources such as feeds). */
+export function openExternal(url: string): void {
+  if (!/^https?:\/\//i.test(url)) return
+  // Synchronous on purpose: browsers block window.open outside the click that caused it.
+  const native = window.pywebview?.api
+  if (native?.open_url) void native.open_url(url)
+  else window.open(url, '_blank', 'noopener,noreferrer')
 }
 
 // pywebview injects its API after page load and then fires `pywebviewready`.

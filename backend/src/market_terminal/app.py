@@ -12,12 +12,17 @@ from fastapi.staticfiles import StaticFiles
 
 from market_terminal import __version__
 from market_terminal.adapters import default_providers
-from market_terminal.api import health, quotes, series
+from market_terminal.adapters.adsbdb import Adsbdb
+from market_terminal.adapters.aerodatabox import AeroDataBox
+from market_terminal.adapters.opensky import OpenSky
+from market_terminal.adapters.rss import RssFeeds
+from market_terminal.api import flights, health, news, quotes, series
 from market_terminal.catalog import CATALOG
 from market_terminal.config import Settings
-from market_terminal.domain.ports import SeriesProvider
+from market_terminal.domain.ports import FlightSource, NewsProvider, RouteSource, SeriesProvider
 from market_terminal.ingest import IngestService
-from market_terminal.ingest.scheduler import start_scheduler
+from market_terminal.ingest.news import NewsIngest, read_feeds_file
+from market_terminal.ingest.scheduler import schedule_news, start_scheduler
 from market_terminal.store import SeriesStore
 
 TOKEN_HEADER = "X-MT-Token"
@@ -28,8 +33,12 @@ log = logging.getLogger(__name__)
 def create_app(
     settings: Settings | None = None,
     providers: dict[str, SeriesProvider] | None = None,
+    flight_source: FlightSource | None = None,
+    route_sources: list[RouteSource] | None = None,
+    news_provider: NewsProvider | None = None,
 ) -> FastAPI:
-    """Build the app. Tests pass `providers` with fakes so nothing touches the network."""
+    """Build the app. Tests pass `providers`, `flight_source` and `news_provider` with fakes
+    so nothing touches the network."""
     settings = settings or Settings()
 
     @asynccontextmanager
@@ -40,6 +49,23 @@ def create_app(
         ingest = IngestService(store, providers if providers is not None else default_providers())
         app.state.store = store
         app.state.ingest = ingest
+        app.state.flights = flights.FlightFeed(
+            flight_source or OpenSky(settings.opensky_client_id, settings.opensky_client_secret),
+            settings.flights_min_interval_seconds,
+        )
+        if route_sources is not None:
+            lookups = route_sources
+        else:  # AeroDataBox (times) first when there's a key, then adsbdb
+            lookups: list[RouteSource] = [Adsbdb()]
+            if settings.aerodatabox_key:
+                lookups.insert(0, AeroDataBox(settings.aerodatabox_key))
+        app.state.routes = flights.RouteLookup(lookups)
+        app.state.news = NewsIngest(
+            store,
+            news_provider or RssFeeds(),
+            lambda: read_feeds_file(settings.news_feeds_file),
+            retention=timedelta(days=settings.news_retention_days),
+        )
         scheduler = (
             start_scheduler(
                 ingest,
@@ -49,6 +75,10 @@ def create_app(
             if settings.scheduler_enabled
             else None
         )
+        if scheduler is not None:
+            schedule_news(
+                scheduler, app.state.news, timedelta(minutes=settings.news_refresh_minutes)
+            )
         try:
             yield
         finally:
@@ -73,6 +103,8 @@ def create_app(
     app.include_router(health.router, prefix="/api")
     app.include_router(series.router, prefix="/api")
     app.include_router(quotes.router, prefix="/api")
+    app.include_router(flights.router, prefix="/api")
+    app.include_router(news.router, prefix="/api")
 
     if settings.static_dir is not None:
         app.mount("/", StaticFiles(directory=settings.static_dir, html=True), name="ui")

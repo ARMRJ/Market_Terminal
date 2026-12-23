@@ -80,3 +80,16 @@
     background: transparent;
   }
 }
+
+/* MapLibre controls (FLY) in the terminal's colours. Unlayered so they beat the library CSS. */
+.maplibregl-ctrl.maplibregl-ctrl-attrib {
+  background: color-mix(in srgb, var(--color-surface) 85%, transparent);
+  color: var(--color-fg-subtle);
+  font-size: 10px;
+}
+.maplibregl-ctrl-attrib a {
+  color: var(--color-fg-muted);
+}
+.maplibregl-ctrl-attrib-button {
+  filter: invert(0.7);
+}

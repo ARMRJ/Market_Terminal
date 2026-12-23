@@ -328,6 +328,289 @@
           }
         }
       }
+    },
+    "/api/flights": {
+      "get": {
+        "tags": [
+          "flights"
+        ],
+        "summary": "Get Flights",
+        "description": "Aircraft inside the box (degrees), rounded outward to whole degrees. Boxes larger\nthan 400 square degrees are served from a whole-world fetch, filtered to the box; boxes\ncrossing the antimeridian get the whole world.",
+        "operationId": "get_flights_api_flights_get",
+        "parameters": [
+          {
+            "name": "lamin",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "maximum": 90,
+              "minimum": -90,
+              "default": -90,
+              "title": "Lamin"
+            }
+          },
+          {
+            "name": "lomin",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "default": -180,
+              "title": "Lomin"
+            }
+          },
+          {
+            "name": "lamax",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "maximum": 90,
+              "minimum": -90,
+              "default": 90,
+              "title": "Lamax"
+            }
+          },
+          {
+            "name": "lomax",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "default": 180,
+              "title": "Lomax"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlightsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/flights/route": {
+      "get": {
+        "tags": [
+          "flights"
+        ],
+        "summary": "Get Flight Route",
+        "description": "Origin, destination and (with an AeroDataBox key) scheduled, estimated and actual\ntakeoff and landing times of the flight `callsign`. Looked up on demand and cached;\n`source` is None when nobody knows the flight.",
+        "operationId": "get_flight_route_api_flights_route_get",
+        "parameters": [
+          {
+            "name": "callsign",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 10,
+              "pattern": "^[A-Za-z0-9 ]+$",
+              "title": "Callsign"
+            }
+          },
+          {
+            "name": "icao24",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 6,
+              "default": "",
+              "title": "Icao24"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlightRouteResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/news": {
+      "get": {
+        "tags": [
+          "news"
+        ],
+        "summary": "Get News",
+        "description": "Latest headlines, newest first. `q`: words that must all appear in the headline,\nsummary or source. `source`: one source exactly. Feeds come from the feeds file\n(`MT_NEWS_FEEDS_FILE`, default rss_urls.txt).",
+        "operationId": "get_news_api_news_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200,
+              "default": "",
+              "title": "Q"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "default": 300,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewsPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/news/refresh": {
+      "post": {
+        "tags": [
+          "news"
+        ],
+        "summary": "Refresh News",
+        "description": "Fetch every feed now, then answer like GET. Feed failures show in `feeds[].error`.",
+        "operationId": "refresh_news_api_news_refresh_post",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200,
+              "default": "",
+              "title": "Q"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "default": 300,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewsPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -344,6 +627,103 @@
           "symbol"
         ],
         "title": "AddSeries"
+      },
+      "AirportInfo": {
+        "properties": {
+          "icao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icao"
+          },
+          "iata": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Iata"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country"
+          },
+          "lat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lat"
+          },
+          "lon": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lon"
+          },
+          "timezone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timezone"
+          }
+        },
+        "type": "object",
+        "required": [
+          "icao",
+          "iata",
+          "name",
+          "city",
+          "country",
+          "lat",
+          "lon",
+          "timezone"
+        ],
+        "title": "AirportInfo"
       },
       "BarOut": {
         "properties": {
@@ -395,6 +775,426 @@
           "volume"
         ],
         "title": "BarOut"
+      },
+      "FeedOut": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "last_ok_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Ok At"
+          },
+          "last_run_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Run At"
+          },
+          "items": {
+            "type": "integer",
+            "title": "Items"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url",
+          "name",
+          "last_ok_at",
+          "last_run_at",
+          "items",
+          "error"
+        ],
+        "title": "FeedOut"
+      },
+      "Flight": {
+        "properties": {
+          "icao24": {
+            "type": "string",
+            "title": "Icao24"
+          },
+          "callsign": {
+            "type": "string",
+            "title": "Callsign"
+          },
+          "origin_country": {
+            "type": "string",
+            "title": "Origin Country"
+          },
+          "lon": {
+            "type": "number",
+            "title": "Lon"
+          },
+          "lat": {
+            "type": "number",
+            "title": "Lat"
+          },
+          "baro_altitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baro Altitude"
+          },
+          "geo_altitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Geo Altitude"
+          },
+          "on_ground": {
+            "type": "boolean",
+            "title": "On Ground"
+          },
+          "velocity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Velocity"
+          },
+          "true_track": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "True Track"
+          },
+          "vertical_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vertical Rate"
+          },
+          "squawk": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Squawk"
+          },
+          "time_position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Position"
+          },
+          "last_contact": {
+            "type": "integer",
+            "title": "Last Contact"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          }
+        },
+        "type": "object",
+        "required": [
+          "icao24",
+          "callsign",
+          "origin_country",
+          "lon",
+          "lat",
+          "baro_altitude",
+          "geo_altitude",
+          "on_ground",
+          "velocity",
+          "true_track",
+          "vertical_rate",
+          "squawk",
+          "time_position",
+          "last_contact",
+          "category"
+        ],
+        "title": "Flight"
+      },
+      "FlightRouteResponse": {
+        "properties": {
+          "callsign": {
+            "type": "string",
+            "title": "Callsign"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AirportInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "destination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AirportInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "flight_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flight Number"
+          },
+          "airline": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Airline"
+          },
+          "aircraft_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aircraft Model"
+          },
+          "registration": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Registration"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "departure": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LegInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "arrival": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LegInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "times_available": {
+            "type": "boolean",
+            "title": "Times Available"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "callsign",
+          "source",
+          "origin",
+          "destination",
+          "flight_number",
+          "airline",
+          "aircraft_model",
+          "registration",
+          "status",
+          "departure",
+          "arrival",
+          "times_available",
+          "error"
+        ],
+        "title": "FlightRouteResponse"
+      },
+      "FlightsResponse": {
+        "properties": {
+          "time": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time"
+          },
+          "flights": {
+            "items": {
+              "$ref": "#/components/schemas/Flight"
+            },
+            "type": "array",
+            "title": "Flights"
+          },
+          "credits_remaining": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credits Remaining"
+          },
+          "retry_after": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retry After"
+          },
+          "min_interval": {
+            "type": "number",
+            "title": "Min Interval"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "time",
+          "flights",
+          "credits_remaining",
+          "retry_after",
+          "min_interval",
+          "source",
+          "error"
+        ],
+        "title": "FlightsResponse"
       },
       "HTTPValidationError": {
         "properties": {
@@ -462,6 +1262,158 @@
           "error"
         ],
         "title": "IngestStatus"
+      },
+      "LegInfo": {
+        "properties": {
+          "scheduled": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TimePoint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revised": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TimePoint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "runway": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TimePoint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "predicted": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TimePoint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "terminal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terminal"
+          },
+          "gate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gate"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scheduled",
+          "revised",
+          "runway",
+          "predicted",
+          "terminal",
+          "gate"
+        ],
+        "title": "LegInfo"
+      },
+      "NewsItemOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "link": {
+            "type": "string",
+            "title": "Link"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "first_seen_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "First Seen At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "link",
+          "source",
+          "summary",
+          "published_at",
+          "first_seen_at"
+        ],
+        "title": "NewsItemOut"
+      },
+      "NewsPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/NewsItemOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "feeds": {
+            "items": {
+              "$ref": "#/components/schemas/FeedOut"
+            },
+            "type": "array",
+            "title": "Feeds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "feeds"
+        ],
+        "title": "NewsPage"
       },
       "Point": {
         "properties": {
@@ -784,6 +1736,32 @@
           "last_ingest"
         ],
         "title": "SeriesInfo"
+      },
+      "TimePoint": {
+        "properties": {
+          "utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Utc"
+          },
+          "local": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Local"
+          }
+        },
+        "type": "object",
+        "required": [
+          "utc",
+          "local"
+        ],
+        "title": "TimePoint"
       },
       "ValidationError": {
         "properties": {

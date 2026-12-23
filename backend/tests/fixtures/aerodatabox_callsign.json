@@ -1,0 +1,39 @@
+[
+  {
+    "number": "AC 871",
+    "callSign": "ACA871",
+    "status": "Arrived",
+    "airline": {"name": "Air Canada", "iata": "AC", "icao": "ACA"},
+    "aircraft": {"reg": "C-FIVQ", "modeS": "C07C7B", "model": "Boeing 777-300ER"},
+    "departure": {
+      "airport": {"icao": "CYUL", "iata": "YUL", "name": "Montreal Pierre Elliott Trudeau", "shortName": "Trudeau", "municipalityName": "Montreal", "countryCode": "CA", "timeZone": "America/Toronto", "location": {"lat": 45.4706, "lon": -73.7408}},
+      "scheduledTime": {"utc": "2026-12-21 23:00Z", "local": "2026-12-21 18:00-05:00"},
+      "runwayTime": {"utc": "2026-12-21 23:20Z", "local": "2026-12-21 18:20-05:00"}
+    },
+    "arrival": {
+      "airport": {"icao": "LFPG", "iata": "CDG", "name": "Paris Charles de Gaulle", "municipalityName": "Paris", "countryCode": "FR", "timeZone": "Europe/Paris", "location": {"lat": 49.0128, "lon": 2.55}},
+      "scheduledTime": {"utc": "2026-12-22 06:10Z", "local": "2026-12-22 07:10+01:00"},
+      "runwayTime": {"utc": "2026-12-22 06:02Z", "local": "2026-12-22 07:02+01:00"}
+    }
+  },
+  {
+    "number": "AC 871",
+    "callSign": "ACA871",
+    "status": "EnRoute",
+    "airline": {"name": "Air Canada", "iata": "AC", "icao": "ACA"},
+    "aircraft": {"reg": "C-FIVQ", "modeS": "C07C7B", "model": "Boeing 777-300ER"},
+    "departure": {
+      "airport": {"icao": "CYUL", "iata": "YUL", "name": "Montreal Pierre Elliott Trudeau", "shortName": "Trudeau", "municipalityName": "Montreal", "countryCode": "CA", "timeZone": "America/Toronto", "location": {"lat": 45.4706, "lon": -73.7408}},
+      "scheduledTime": {"utc": "2026-12-22 23:00Z", "local": "2026-12-22 18:00-05:00"},
+      "revisedTime": {"utc": "2026-12-22 23:12Z", "local": "2026-12-22 18:12-05:00"},
+      "runwayTime": {"utc": "2026-12-22 23:31Z", "local": "2026-12-22 18:31-05:00"},
+      "terminal": "A", "gate": "52"
+    },
+    "arrival": {
+      "airport": {"icao": "LFPG", "iata": "CDG", "name": "Paris Charles de Gaulle", "municipalityName": "Paris", "countryCode": "FR", "timeZone": "Europe/Paris", "location": {"lat": 49.0128, "lon": 2.55}},
+      "scheduledTime": {"utc": "2026-12-23 06:10Z", "local": "2026-12-23 07:10+01:00"},
+      "predictedTime": {"utc": "2026-12-23 06:24Z", "local": "2026-12-23 07:24+01:00"},
+      "terminal": "2A"
+    }
+  }
+]

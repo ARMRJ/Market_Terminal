@@ -2,3 +2,5 @@
 import './mon/MonScreen'
 import './g/GraphScreen'
 import './gp/GpScreen'
+import './fly/FlyScreen'
+import './news/NewsScreen'

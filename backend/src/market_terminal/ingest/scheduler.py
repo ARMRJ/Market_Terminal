@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import logging
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 
+from market_terminal.ingest.news import NewsIngest
 from market_terminal.ingest.service import IngestService
 
 log = logging.getLogger(__name__)
@@ -36,3 +37,15 @@ def start_scheduler(
     scheduler.start()
     log.info("ingest scheduler started")
     return scheduler
+
+
+def schedule_news(scheduler: BackgroundScheduler, news: NewsIngest, every: timedelta) -> None:
+    """Fetch the news feeds now and then every `every`."""
+    scheduler.add_job(
+        news.refresh,
+        IntervalTrigger(seconds=max(60, round(every.total_seconds()))),
+        id="news",
+        next_run_time=datetime.now(UTC),
+        coalesce=True,
+        max_instances=1,
+    )

@@ -16,7 +16,9 @@ import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
+import webbrowser
 from pathlib import Path
 
 import uvicorn
@@ -74,6 +76,13 @@ class Bridge:
     def close(self) -> None:
         if self._window:
             self._window.destroy()
+
+    def open_url(self, url: str) -> bool:
+        """Open a web link (e.g. a news article) in the system browser, not in our window.
+        Only http(s): the page passes links that came from outside feeds."""
+        if urllib.parse.urlparse(url).scheme not in ("http", "https"):
+            return False
+        return webbrowser.open(url)
 
 
 def configure_webkit(*, x11: bool, dmabuf: bool) -> None:

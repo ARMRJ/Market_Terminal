@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # backend/src/market_terminal/config.py -> repository root
@@ -30,6 +30,30 @@ class Settings(BaseSettings):
     stale_after_hours: float = 12
     # How often series shown in MON are re-fetched from their provider (bar series only).
     quote_refresh_minutes: float = 5
+
+    # NEWS: RSS/Atom feeds to follow, one URL per line (optionally followed by a label).
+    # Re-read on every fetch, so edits apply without a restart.
+    news_feeds_file: Path = REPO_ROOT / "rss_urls.txt"
+    news_refresh_minutes: float = 10
+    # Headlines older than this are deleted.
+    news_retention_days: float = 30
+
+    # FLY: OpenSky Network API client (free account -> Account -> API client). Optional:
+    # without it requests are anonymous (about 400 credits a day, 10 s resolution).
+    opensky_client_id: str = ""
+    opensky_client_secret: str = ""
+    # Fetch each map area at most this often (seconds). Never below the source's own
+    # resolution (10 s anonymous, 5 s with a client); raise it to save credits.
+    flights_min_interval_seconds: float | None = None
+    # FLY details: AeroDataBox (RapidAPI) key for takeoff/landing times. Optional: without it
+    # only the route (from adsbdb) and a speed-based arrival estimate are shown. Any of these
+    # names works, in the environment or .env.
+    aerodatabox_key: str = Field(
+        default="",
+        validation_alias=AliasChoices(
+            "MT_AERODATABOX_KEY", "AERODATABOX_API_KEY", "AERODATABOX_KEY", "RAPIDAPI_KEY"
+        ),
+    )
 
     @property
     def db_path(self) -> Path:

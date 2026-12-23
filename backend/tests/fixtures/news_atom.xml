@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title type="text">Bank Press Releases</title>
+  <entry>
+    <title>Rate decision</title>
+    <link rel="enclosure" href="https://bank.example/rate.pdf"/>
+    <link rel="alternate" href="https://bank.example/press/rate-decision"/>
+    <id>tag:bank.example,2026:1</id>
+    <updated>2026-12-10T10:00:00+01:00</updated>
+    <summary type="html">&lt;p&gt;Rates held at 2.25%.&lt;/p&gt;</summary>
+  </entry>
+  <entry>
+    <title>Speech</title>
+    <link href="https://bank.example/speech"/>
+    <published>2026-12-09T15:00:00</published>
+    <source><title>Bank Speeches</title></source>
+  </entry>
+</feed>

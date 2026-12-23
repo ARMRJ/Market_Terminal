@@ -125,6 +125,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/flights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Flights
+         * @description Aircraft inside the box (degrees), rounded outward to whole degrees. Boxes larger
+         *     than 400 square degrees are served from a whole-world fetch, filtered to the box; boxes
+         *     crossing the antimeridian get the whole world.
+         */
+        get: operations["get_flights_api_flights_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/flights/route": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Flight Route
+         * @description Origin, destination and (with an AeroDataBox key) scheduled, estimated and actual
+         *     takeoff and landing times of the flight `callsign`. Looked up on demand and cached;
+         *     `source` is None when nobody knows the flight.
+         */
+        get: operations["get_flight_route_api_flights_route_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/news": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get News
+         * @description Latest headlines, newest first. `q`: words that must all appear in the headline,
+         *     summary or source. `source`: one source exactly. Feeds come from the feeds file
+         *     (`MT_NEWS_FEEDS_FILE`, default rss_urls.txt).
+         */
+        get: operations["get_news_api_news_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/news/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refresh News
+         * @description Fetch every feed now, then answer like GET. Feed failures show in `feeds[].error`.
+         */
+        post: operations["refresh_news_api_news_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -133,6 +219,25 @@ export interface components {
         AddSeries: {
             /** Symbol */
             symbol: string;
+        };
+        /** AirportInfo */
+        AirportInfo: {
+            /** Icao */
+            icao: string | null;
+            /** Iata */
+            iata: string | null;
+            /** Name */
+            name: string;
+            /** City */
+            city: string | null;
+            /** Country */
+            country: string | null;
+            /** Lat */
+            lat: number | null;
+            /** Lon */
+            lon: number | null;
+            /** Timezone */
+            timezone: string | null;
         };
         /** BarOut */
         BarOut: {
@@ -153,6 +258,96 @@ export interface components {
             adj_close: number;
             /** Volume */
             volume: number | null;
+        };
+        /** FeedOut */
+        FeedOut: {
+            /** Url */
+            url: string;
+            /** Name */
+            name: string;
+            /** Last Ok At */
+            last_ok_at: string | null;
+            /** Last Run At */
+            last_run_at: string | null;
+            /** Items */
+            items: number;
+            /** Error */
+            error: string | null;
+        };
+        /** Flight */
+        Flight: {
+            /** Icao24 */
+            icao24: string;
+            /** Callsign */
+            callsign: string;
+            /** Origin Country */
+            origin_country: string;
+            /** Lon */
+            lon: number;
+            /** Lat */
+            lat: number;
+            /** Baro Altitude */
+            baro_altitude: number | null;
+            /** Geo Altitude */
+            geo_altitude: number | null;
+            /** On Ground */
+            on_ground: boolean;
+            /** Velocity */
+            velocity: number | null;
+            /** True Track */
+            true_track: number | null;
+            /** Vertical Rate */
+            vertical_rate: number | null;
+            /** Squawk */
+            squawk: string | null;
+            /** Time Position */
+            time_position: number | null;
+            /** Last Contact */
+            last_contact: number;
+            /** Category */
+            category: number | null;
+        };
+        /** FlightRouteResponse */
+        FlightRouteResponse: {
+            /** Callsign */
+            callsign: string;
+            /** Source */
+            source: string | null;
+            origin: components["schemas"]["AirportInfo"] | null;
+            destination: components["schemas"]["AirportInfo"] | null;
+            /** Flight Number */
+            flight_number: string | null;
+            /** Airline */
+            airline: string | null;
+            /** Aircraft Model */
+            aircraft_model: string | null;
+            /** Registration */
+            registration: string | null;
+            /** Status */
+            status: string | null;
+            departure: components["schemas"]["LegInfo"] | null;
+            arrival: components["schemas"]["LegInfo"] | null;
+            /** Times Available */
+            times_available: boolean;
+            /** Error */
+            error: string | null;
+        };
+        /** FlightsResponse */
+        FlightsResponse: {
+            /** Time */
+            time: number | null;
+            /** Flights */
+            flights: components["schemas"]["Flight"][];
+            /** Credits Remaining */
+            credits_remaining: number | null;
+            /** Retry After */
+            retry_after: number | null;
+            /** Min Interval */
+            min_interval: number;
+            /** Source */
+            source: string;
+            /** Error */
+            error: string | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -179,6 +374,44 @@ export interface components {
             rows: number;
             /** Error */
             error: string | null;
+        };
+        /** LegInfo */
+        LegInfo: {
+            scheduled: components["schemas"]["TimePoint"] | null;
+            revised: components["schemas"]["TimePoint"] | null;
+            runway: components["schemas"]["TimePoint"] | null;
+            predicted: components["schemas"]["TimePoint"] | null;
+            /** Terminal */
+            terminal: string | null;
+            /** Gate */
+            gate: string | null;
+        };
+        /** NewsItemOut */
+        NewsItemOut: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /** Link */
+            link: string;
+            /** Source */
+            source: string;
+            /** Summary */
+            summary: string;
+            /** Published At */
+            published_at: string | null;
+            /**
+             * First Seen At
+             * Format: date-time
+             */
+            first_seen_at: string;
+        };
+        /** NewsPage */
+        NewsPage: {
+            /** Items */
+            items: components["schemas"]["NewsItemOut"][];
+            /** Feeds */
+            feeds: components["schemas"]["FeedOut"][];
         };
         /** Point */
         Point: {
@@ -259,6 +492,16 @@ export interface components {
             /** As Of */
             as_of: string | null;
             last_ingest: components["schemas"]["IngestStatus"] | null;
+        };
+        /** TimePoint */
+        TimePoint: {
+            /**
+             * Utc
+             * Format: date-time
+             */
+            utc: string;
+            /** Local */
+            local: string | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -491,6 +734,138 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Quote"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_flights_api_flights_get: {
+        parameters: {
+            query?: {
+                lamin?: number;
+                lomin?: number;
+                lamax?: number;
+                lomax?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlightsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_flight_route_api_flights_route_get: {
+        parameters: {
+            query: {
+                callsign: string;
+                icao24?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlightRouteResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_news_api_news_get: {
+        parameters: {
+            query?: {
+                q?: string;
+                source?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewsPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    refresh_news_api_news_refresh_post: {
+        parameters: {
+            query?: {
+                q?: string;
+                source?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewsPage"];
                 };
             };
             /** @description Validation Error */

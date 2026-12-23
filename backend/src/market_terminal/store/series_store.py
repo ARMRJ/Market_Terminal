@@ -15,6 +15,7 @@ from pathlib import Path
 import duckdb
 
 from market_terminal.domain.models import Bar, IngestRun, Observation, SeriesDef
+from market_terminal.store.news_store import NewsQueries
 
 MIGRATIONS_PACKAGE = "market_terminal.store.migrations"
 
@@ -31,7 +32,7 @@ def _from_db(ts: datetime) -> datetime:
     return ts.replace(tzinfo=UTC)
 
 
-class SeriesStore:
+class SeriesStore(NewsQueries):
     def __init__(self, path: Path | str) -> None:
         """Open (and migrate) the store. `":memory:"` gives a throwaway store for tests."""
         if isinstance(path, Path):
