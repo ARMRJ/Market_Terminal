@@ -1,6 +1,6 @@
 # Market Terminal
 
-Personal Bloomberg-style market data web app. Status: phase 3a (yfinance market data, candles, panes, rebase/%/log, date ranges in G) built; live check pending on the user's machine. See Roadmap.
+Personal Bloomberg-style market data web app. Status: phase 3b (derived series, series search, BoC/ECB/StatCan macro series) built; live checks of 3a and 3b pending on the user's machine. See Roadmap.
 
 ## Commands
 Run `make help`. Main ones: `make install`, `make dev` (browser at http://127.0.0.1:5173), `make desktop`, `make desktop-dev`, `make test`, `make lint`, `make format`, `make ingest`, `make gen-client`.
@@ -20,11 +20,11 @@ Run `make help`. Main ones: `make install`, `make dev` (browser at http://127.0.
 ```
 backend/src/market_terminal/   app.py (factory, lifespan, token middleware), config.py, catalog.py (known series)
   domain/                      models (Observation, SeriesDef, IngestRun) and ports (SeriesProvider)
-  adapters/                    one module per provider (boc.py, yahoo.py); default_providers()
+  adapters/                    one module per provider (boc.py, ecb.py, statcan.py, yahoo.py); default_providers()
   store/                       SeriesStore (DuckDB) + numbered SQL migrations
   ingest/                      IngestService, scheduler, `python -m market_terminal.ingest`
-  api/                         routers (health, series); response models are the API contract
-                               planned: services/ (alignment, derived series, P&L)
+  api/                         routers (health, series incl. /series/search); response models are the API contract
+                               planned: services/ (P&L)
 backend/tests/                 offline: fixtures/ hold recorded provider responses; FakeProvider in conftest
 frontend/src/api/              generated schema.d.ts, typed client + QueryClient
 frontend/src/charts/           chart wrappers (library-specific code lives only here) + theme from tokens
@@ -68,7 +68,8 @@ Each screen opens inside the current tab as a panel; a tab can hold several pane
   - Rebase and % modes: one pane, lines, on dividend-adjusted closes (total return) from the range start. Log is off in % mode.
   - Legend: last price, change over the range (total return for bar series), data date, fetch time, source, fetch errors, refresh.
   - Logic is pure and tested in `screens/g/plot.ts` and `lines.ts`; `charts/timeSeriesChart.ts` only draws a `Plot`.
-- Planned (3b): derived series (spread, ratio, difference), frequency alignment, series search.
+- Built (3b): derived series `A/B` (ratio) and `A~B` (spread, same unit only), computed in the front end (`screens/g/derive.ts`). Inputs of different frequencies are aligned on the union of their dates with the last value carried forward; the method is in the series description.
+- Built (3b): the command bar suggests known series (`/api/series/search`) for the name being typed, including the operand after `/` or `~`; picking one completes it. Unknown tickers are still added on demand when G loads them.
 - Series come through the generic `get_series` contract using our own series ids, so G never knows which provider or frequency produced them. The API aligns series of different frequencies (daily prices vs monthly macro) by resampling, with the method shown to the user.
 - Chart settings (series list, range, mode, scale, style) are per panel; saved with the tab in phase 5 (component state for now).
 - Charting: TradingView Lightweight Charts (see docs/adr/0003). Built-in log, % and rebase-to-100 scales; panes for different units; max two visible y-axes per pane. Downsample long histories (LTTB) before plotting.
@@ -123,7 +124,7 @@ Each screen opens inside the current tab as a panel; a tab can hold several pane
 2. Walking skeleton: Bank of Canada adapter → ingest → DuckDB → `/api/series` → G plots one series. **Done** with USD/CAD (`USDCAD G`), verified with live Bank of Canada data.
 3. G complete.
    - 3a: yfinance adapter, OHLC bars, tickers on demand, candles, panes per unit, rebase/%/log, date ranges. **Built**; live check pending.
-   - 3b: spreads/ratios, frequency alignment, series search, more macro adapters (BoC rates, StatCan, ECB).
+   - 3b: spreads/ratios, frequency alignment, series search, more macro adapters (BoC rates, StatCan, ECB). **Built**; live check pending (catalog codes for BoC/ECB/StatCan were entered from docs: run `make ingest` and look for failed runs).
 4. MON + GP: AG Grid watchlist on the yfinance data, polling, row click opens G.
 5. Workspaces: persist and restore tabs and panels through the backend (state already has a `version` field).
 6. Broker import: parser for the user's broker, idempotent import, positions and P&L.
