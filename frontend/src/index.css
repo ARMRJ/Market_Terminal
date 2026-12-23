@@ -27,6 +27,8 @@
 
   --color-up: #2db87d;
   --color-down: #e5534b;
+  /* Needs attention but isn't a loss: data gaps, fallback prices. */
+  --color-warn: #f0a33a;
 
   /* Chart series, in order. Distinct in hue and lightness; readable on --color-surface. */
   --color-series-1: #4c8dff;
