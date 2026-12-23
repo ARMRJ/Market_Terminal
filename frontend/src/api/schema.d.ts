@@ -270,10 +270,183 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/portfolio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Portfolio
+         * @description Positions, P&L and gaps for one account (the first if none is given).
+         */
+        get: operations["get_portfolio_api_portfolio_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/transactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Transactions
+         * @description Imported transactions, newest first.
+         */
+        get: operations["list_transactions_api_portfolio_transactions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import File
+         * @description Import one broker export (CSV text). Re-importing is safe: the same file is skipped
+         *     and overlapping rows are added once. Errors come back in `error`, not as a status.
+         */
+        post: operations["import_file_api_portfolio_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/import-folder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Folder
+         * @description Import every CSV in the import folder (MT_BROKER_IMPORT_DIR, default ./imports).
+         */
+        post: operations["import_folder_api_portfolio_import_folder_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Imports */
+        get: operations["list_imports_api_portfolio_imports_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/accounts/{account}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Account */
+        put: operations["update_account_api_portfolio_accounts__account__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/symbols": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Symbols */
+        get: operations["list_symbols_api_portfolio_symbols_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/symbols/{symbol}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Symbol
+         * @description Set which ticker prices `symbol` (e.g. ABC -> ABC.NE) and in which currency.
+         */
+        put: operations["set_symbol_api_portfolio_symbols__symbol__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** Account */
+        Account: {
+            /** Account */
+            account: string;
+            /** Name */
+            name: string;
+            /** Type */
+            type: string;
+            /** Currency */
+            currency: string;
+        };
+        /** AccountIn */
+        AccountIn: {
+            /** Name */
+            name: string;
+            /**
+             * Type
+             * @default
+             */
+            type: string;
+        };
         /** AddSeries */
         AddSeries: {
             /** Symbol */
@@ -317,6 +490,19 @@ export interface components {
             adj_close: number;
             /** Volume */
             volume: number | null;
+        };
+        /** ClosedPosition */
+        ClosedPosition: {
+            /** Symbol */
+            symbol: string;
+            /** Realized */
+            realized: number;
+            /** Income */
+            income: number;
+            /** Last Trade */
+            last_trade: string | null;
+            /** Incomplete */
+            incomplete: boolean;
         };
         /** FeedOut */
         FeedOut: {
@@ -408,6 +594,21 @@ export interface components {
             /** Error */
             error: string | null;
         };
+        /** Gap */
+        Gap: {
+            /** Symbol */
+            symbol: string;
+            /** Snapshot Quantity */
+            snapshot_quantity: number;
+            /** History Quantity */
+            history_quantity: number;
+            /** Missing Quantity */
+            missing_quantity: number;
+            /** Snapshot Book */
+            snapshot_book: number;
+            /** History Book */
+            history_book: number;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -419,6 +620,47 @@ export interface components {
             status: string;
             /** Version */
             version: string;
+        };
+        /** ImportFileOut */
+        ImportFileOut: {
+            /** Name */
+            name: string;
+            /** Account */
+            account: string;
+            /** Kind */
+            kind: string;
+            /** As Of */
+            as_of: string | null;
+            /** Rows */
+            rows: number;
+            /** Added */
+            added: number;
+            /**
+             * Imported At
+             * Format: date-time
+             */
+            imported_at: string;
+        };
+        /** ImportOut */
+        ImportOut: {
+            /** Name */
+            name: string;
+            /** Kind */
+            kind: string | null;
+            /** Account */
+            account: string | null;
+            /** As Of */
+            as_of: string | null;
+            /** Rows */
+            rows: number;
+            /** Added */
+            added: number;
+            /** Duplicate */
+            duplicate: boolean;
+            /** Error */
+            error: string | null;
+            /** Warnings */
+            warnings: string[];
         };
         /** IngestStatus */
         IngestStatus: {
@@ -481,6 +723,74 @@ export interface components {
             time: string;
             /** Value */
             value: number;
+        };
+        /** Portfolio */
+        Portfolio: {
+            /** Accounts */
+            accounts: components["schemas"]["Account"][];
+            account: components["schemas"]["Account"] | null;
+            /** Currency */
+            currency: string;
+            /** Snapshot Date */
+            snapshot_date: string | null;
+            /** History Start */
+            history_start: string | null;
+            /** History End */
+            history_end: string | null;
+            /** Positions */
+            positions: components["schemas"]["Position"][];
+            /** Closed */
+            closed: components["schemas"]["ClosedPosition"][];
+            /** Gaps */
+            gaps: components["schemas"]["Gap"][];
+            totals: components["schemas"]["Totals"];
+            /** Unpriced */
+            unpriced: string[];
+        };
+        /** Position */
+        Position: {
+            /** Symbol */
+            symbol: string;
+            /** Name */
+            name: string;
+            /** Asset Class */
+            asset_class: string;
+            /** Quantity */
+            quantity: number;
+            /** Avg Cost */
+            avg_cost: number | null;
+            /** Book Value */
+            book_value: number;
+            /** Quote Symbol */
+            quote_symbol: string;
+            /** Price Currency */
+            price_currency: string;
+            /** Price */
+            price: number | null;
+            /** Price Date */
+            price_date: string | null;
+            /** Price Source */
+            price_source: ("quote" | "snapshot") | null;
+            /** Fx */
+            fx: number | null;
+            /** Market Value */
+            market_value: number | null;
+            /** Unrealized */
+            unrealized: number | null;
+            /** Unrealized Pct */
+            unrealized_pct: number | null;
+            /** Day Change */
+            day_change: number | null;
+            /** Day Change Pct */
+            day_change_pct: number | null;
+            /** Weight */
+            weight: number | null;
+            /** Income */
+            income: number;
+            /** Realized */
+            realized: number;
+            /** Gap Quantity */
+            gap_quantity: number | null;
         };
         /** Quote */
         Quote: {
@@ -566,6 +876,24 @@ export interface components {
             as_of: string | null;
             last_ingest: components["schemas"]["IngestStatus"] | null;
         };
+        /** SymbolIn */
+        SymbolIn: {
+            /** Quote Symbol */
+            quote_symbol: string;
+            /** Price Currency */
+            price_currency: string;
+        };
+        /** SymbolOut */
+        SymbolOut: {
+            /** Symbol */
+            symbol: string;
+            /** Quote Symbol */
+            quote_symbol: string;
+            /** Price Currency */
+            price_currency: string;
+            /** Edited */
+            edited: boolean;
+        };
         /** TimePoint */
         TimePoint: {
             /**
@@ -575,6 +903,72 @@ export interface components {
             utc: string;
             /** Local */
             local: string | null;
+        };
+        /** Totals */
+        Totals: {
+            /** Book Value */
+            book_value: number;
+            /** Market Value */
+            market_value: number;
+            /** Unrealized */
+            unrealized: number;
+            /** Day Change */
+            day_change: number;
+            /** Realized */
+            realized: number;
+            /** Income */
+            income: number;
+            /** Interest */
+            interest: number;
+            /** Fees */
+            fees: number;
+            /** Taxes */
+            taxes: number;
+            /** Deposits */
+            deposits: number;
+            /** Withdrawals */
+            withdrawals: number;
+        };
+        /** TransactionOut */
+        TransactionOut: {
+            /** Id */
+            id: string;
+            /** Account */
+            account: string;
+            /**
+             * Trade Date
+             * Format: date
+             */
+            trade_date: string;
+            /** Settle Date */
+            settle_date: string | null;
+            /** Kind */
+            kind: string;
+            /** Symbol */
+            symbol: string | null;
+            /** Description */
+            description: string;
+            /** Quantity */
+            quantity: number;
+            /** Price */
+            price: number | null;
+            /** Price Currency */
+            price_currency: string;
+            /** Amount */
+            amount: number;
+            /** Currency */
+            currency: string;
+            /** Activity */
+            activity: string;
+        };
+        /** Upload */
+        Upload: {
+            /** Name */
+            name: string;
+            /** Content */
+            content: string;
+            /** Account */
+            account?: string | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -1117,6 +1511,240 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_portfolio_api_portfolio_get: {
+        parameters: {
+            query?: {
+                account?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Portfolio"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_transactions_api_portfolio_transactions_get: {
+        parameters: {
+            query?: {
+                account?: string | null;
+                symbol?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransactionOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_file_api_portfolio_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Upload"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_folder_api_portfolio_import_folder_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportOut"][];
+                };
+            };
+        };
+    };
+    list_imports_api_portfolio_imports_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportFileOut"][];
+                };
+            };
+        };
+    };
+    update_account_api_portfolio_accounts__account__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
+                };
+            };
+            /** @description No such account */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_symbols_api_portfolio_symbols_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SymbolOut"][];
+                };
+            };
+        };
+    };
+    set_symbol_api_portfolio_symbols__symbol__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                symbol: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SymbolIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SymbolOut"];
+                };
             };
             /** @description Validation Error */
             422: {

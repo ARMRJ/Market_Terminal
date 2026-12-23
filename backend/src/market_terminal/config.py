@@ -55,6 +55,14 @@ class Settings(BaseSettings):
         ),
     )
 
+    # PORT: broker exports to import with "Import folder" (or upload them in PORT). The
+    # folder is gitignored. Imported originals are archived under data/imports.
+    broker_import_dir: Path = REPO_ROOT / "imports"
+
     @property
     def db_path(self) -> Path:
         return self.data_dir / "market.duckdb"
+
+    @property
+    def import_archive_dir(self) -> Path:
+        return self.data_dir / "imports"

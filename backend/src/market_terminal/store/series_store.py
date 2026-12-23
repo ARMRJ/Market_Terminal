@@ -16,6 +16,7 @@ import duckdb
 
 from market_terminal.domain.models import Bar, IngestRun, Observation, SeriesDef
 from market_terminal.store.news_store import NewsQueries
+from market_terminal.store.portfolio_store import PortfolioQueries
 from market_terminal.store.workspace_store import WorkspaceQueries
 
 MIGRATIONS_PACKAGE = "market_terminal.store.migrations"
@@ -33,7 +34,7 @@ def _from_db(ts: datetime) -> datetime:
     return ts.replace(tzinfo=UTC)
 
 
-class SeriesStore(NewsQueries, WorkspaceQueries):
+class SeriesStore(NewsQueries, WorkspaceQueries, PortfolioQueries):
     def __init__(self, path: Path | str) -> None:
         """Open (and migrate) the store. `":memory:"` gives a throwaway store for tests."""
         if isinstance(path, Path):

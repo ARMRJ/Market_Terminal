@@ -801,10 +801,424 @@
           }
         }
       }
+    },
+    "/api/portfolio": {
+      "get": {
+        "tags": [
+          "portfolio"
+        ],
+        "summary": "Get Portfolio",
+        "description": "Positions, P&L and gaps for one account (the first if none is given).",
+        "operationId": "get_portfolio_api_portfolio_get",
+        "parameters": [
+          {
+            "name": "account",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 20
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Portfolio"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/portfolio/transactions": {
+      "get": {
+        "tags": [
+          "portfolio"
+        ],
+        "summary": "List Transactions",
+        "description": "Imported transactions, newest first.",
+        "operationId": "list_transactions_api_portfolio_transactions_get",
+        "parameters": [
+          {
+            "name": "account",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 20
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account"
+            }
+          },
+          {
+            "name": "symbol",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 20
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Symbol"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000,
+              "minimum": 1,
+              "default": 1000,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TransactionOut"
+                  },
+                  "title": "Response List Transactions Api Portfolio Transactions Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/portfolio/import": {
+      "post": {
+        "tags": [
+          "portfolio"
+        ],
+        "summary": "Import File",
+        "description": "Import one broker export (CSV text). Re-importing is safe: the same file is skipped\nand overlapping rows are added once. Errors come back in `error`, not as a status.",
+        "operationId": "import_file_api_portfolio_import_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Upload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/portfolio/import-folder": {
+      "post": {
+        "tags": [
+          "portfolio"
+        ],
+        "summary": "Import Folder",
+        "description": "Import every CSV in the import folder (MT_BROKER_IMPORT_DIR, default ./imports).",
+        "operationId": "import_folder_api_portfolio_import_folder_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ImportOut"
+                  },
+                  "type": "array",
+                  "title": "Response Import Folder Api Portfolio Import Folder Post"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/portfolio/imports": {
+      "get": {
+        "tags": [
+          "portfolio"
+        ],
+        "summary": "List Imports",
+        "operationId": "list_imports_api_portfolio_imports_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ImportFileOut"
+                  },
+                  "type": "array",
+                  "title": "Response List Imports Api Portfolio Imports Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/portfolio/accounts/{account}": {
+      "put": {
+        "tags": [
+          "portfolio"
+        ],
+        "summary": "Update Account",
+        "operationId": "update_account_api_portfolio_accounts__account__put",
+        "parameters": [
+          {
+            "name": "account",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20,
+              "title": "Account"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such account"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/portfolio/symbols": {
+      "get": {
+        "tags": [
+          "portfolio"
+        ],
+        "summary": "List Symbols",
+        "operationId": "list_symbols_api_portfolio_symbols_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SymbolOut"
+                  },
+                  "type": "array",
+                  "title": "Response List Symbols Api Portfolio Symbols Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/portfolio/symbols/{symbol}": {
+      "put": {
+        "tags": [
+          "portfolio"
+        ],
+        "summary": "Set Symbol",
+        "description": "Set which ticker prices `symbol` (e.g. ABC -> ABC.NE) and in which currency.",
+        "operationId": "set_symbol_api_portfolio_symbols__symbol__put",
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20,
+              "title": "Symbol"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SymbolIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SymbolOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "Account": {
+        "properties": {
+          "account": {
+            "type": "string",
+            "title": "Account"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          }
+        },
+        "type": "object",
+        "required": [
+          "account",
+          "name",
+          "type",
+          "currency"
+        ],
+        "title": "Account"
+      },
+      "AccountIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "type": {
+            "type": "string",
+            "maxLength": 30,
+            "title": "Type",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "AccountIn"
+      },
       "AddSeries": {
         "properties": {
           "symbol": {
@@ -965,6 +1379,47 @@
           "volume"
         ],
         "title": "BarOut"
+      },
+      "ClosedPosition": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "realized": {
+            "type": "number",
+            "title": "Realized"
+          },
+          "income": {
+            "type": "number",
+            "title": "Income"
+          },
+          "last_trade": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Trade"
+          },
+          "incomplete": {
+            "type": "boolean",
+            "title": "Incomplete"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "realized",
+          "income",
+          "last_trade",
+          "incomplete"
+        ],
+        "title": "ClosedPosition"
       },
       "FeedOut": {
         "properties": {
@@ -1386,6 +1841,44 @@
         ],
         "title": "FlightsResponse"
       },
+      "Gap": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "snapshot_quantity": {
+            "type": "number",
+            "title": "Snapshot Quantity"
+          },
+          "history_quantity": {
+            "type": "number",
+            "title": "History Quantity"
+          },
+          "missing_quantity": {
+            "type": "number",
+            "title": "Missing Quantity"
+          },
+          "snapshot_book": {
+            "type": "number",
+            "title": "Snapshot Book"
+          },
+          "history_book": {
+            "type": "number",
+            "title": "History Book"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "snapshot_quantity",
+          "history_quantity",
+          "missing_quantity",
+          "snapshot_book",
+          "history_book"
+        ],
+        "title": "Gap"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -1416,6 +1909,143 @@
           "version"
         ],
         "title": "Health"
+      },
+      "ImportFileOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "account": {
+            "type": "string",
+            "title": "Account"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "as_of": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "rows": {
+            "type": "integer",
+            "title": "Rows"
+          },
+          "added": {
+            "type": "integer",
+            "title": "Added"
+          },
+          "imported_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Imported At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "account",
+          "kind",
+          "as_of",
+          "rows",
+          "added",
+          "imported_at"
+        ],
+        "title": "ImportFileOut"
+      },
+      "ImportOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "account": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account"
+          },
+          "as_of": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "rows": {
+            "type": "integer",
+            "title": "Rows"
+          },
+          "added": {
+            "type": "integer",
+            "title": "Added"
+          },
+          "duplicate": {
+            "type": "boolean",
+            "title": "Duplicate"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "kind",
+          "account",
+          "as_of",
+          "rows",
+          "added",
+          "duplicate",
+          "error",
+          "warnings"
+        ],
+        "title": "ImportOut"
       },
       "IngestStatus": {
         "properties": {
@@ -1623,6 +2253,315 @@
           "value"
         ],
         "title": "Point"
+      },
+      "Portfolio": {
+        "properties": {
+          "accounts": {
+            "items": {
+              "$ref": "#/components/schemas/Account"
+            },
+            "type": "array",
+            "title": "Accounts"
+          },
+          "account": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Account"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "snapshot_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot Date"
+          },
+          "history_start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "History Start"
+          },
+          "history_end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "History End"
+          },
+          "positions": {
+            "items": {
+              "$ref": "#/components/schemas/Position"
+            },
+            "type": "array",
+            "title": "Positions"
+          },
+          "closed": {
+            "items": {
+              "$ref": "#/components/schemas/ClosedPosition"
+            },
+            "type": "array",
+            "title": "Closed"
+          },
+          "gaps": {
+            "items": {
+              "$ref": "#/components/schemas/Gap"
+            },
+            "type": "array",
+            "title": "Gaps"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/Totals"
+          },
+          "unpriced": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unpriced"
+          }
+        },
+        "type": "object",
+        "required": [
+          "accounts",
+          "account",
+          "currency",
+          "snapshot_date",
+          "history_start",
+          "history_end",
+          "positions",
+          "closed",
+          "gaps",
+          "totals",
+          "unpriced"
+        ],
+        "title": "Portfolio"
+      },
+      "Position": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "asset_class": {
+            "type": "string",
+            "title": "Asset Class"
+          },
+          "quantity": {
+            "type": "number",
+            "title": "Quantity"
+          },
+          "avg_cost": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Cost"
+          },
+          "book_value": {
+            "type": "number",
+            "title": "Book Value"
+          },
+          "quote_symbol": {
+            "type": "string",
+            "title": "Quote Symbol"
+          },
+          "price_currency": {
+            "type": "string",
+            "title": "Price Currency"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "price_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Date"
+          },
+          "price_source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "quote",
+                  "snapshot"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Source"
+          },
+          "fx": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fx"
+          },
+          "market_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Market Value"
+          },
+          "unrealized": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unrealized"
+          },
+          "unrealized_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unrealized Pct"
+          },
+          "day_change": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Change"
+          },
+          "day_change_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Change Pct"
+          },
+          "weight": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight"
+          },
+          "income": {
+            "type": "number",
+            "title": "Income"
+          },
+          "realized": {
+            "type": "number",
+            "title": "Realized"
+          },
+          "gap_quantity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gap Quantity"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "name",
+          "asset_class",
+          "quantity",
+          "avg_cost",
+          "book_value",
+          "quote_symbol",
+          "price_currency",
+          "price",
+          "price_date",
+          "price_source",
+          "fx",
+          "market_value",
+          "unrealized",
+          "unrealized_pct",
+          "day_change",
+          "day_change_pct",
+          "weight",
+          "income",
+          "realized",
+          "gap_quantity"
+        ],
+        "title": "Position"
       },
       "Quote": {
         "properties": {
@@ -1953,6 +2892,56 @@
         ],
         "title": "SeriesInfo"
       },
+      "SymbolIn": {
+        "properties": {
+          "quote_symbol": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Quote Symbol"
+          },
+          "price_currency": {
+            "type": "string",
+            "maxLength": 3,
+            "minLength": 3,
+            "title": "Price Currency"
+          }
+        },
+        "type": "object",
+        "required": [
+          "quote_symbol",
+          "price_currency"
+        ],
+        "title": "SymbolIn"
+      },
+      "SymbolOut": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "quote_symbol": {
+            "type": "string",
+            "title": "Quote Symbol"
+          },
+          "price_currency": {
+            "type": "string",
+            "title": "Price Currency"
+          },
+          "edited": {
+            "type": "boolean",
+            "title": "Edited"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "quote_symbol",
+          "price_currency",
+          "edited"
+        ],
+        "title": "SymbolOut"
+      },
       "TimePoint": {
         "properties": {
           "utc": {
@@ -1978,6 +2967,198 @@
           "local"
         ],
         "title": "TimePoint"
+      },
+      "Totals": {
+        "properties": {
+          "book_value": {
+            "type": "number",
+            "title": "Book Value"
+          },
+          "market_value": {
+            "type": "number",
+            "title": "Market Value"
+          },
+          "unrealized": {
+            "type": "number",
+            "title": "Unrealized"
+          },
+          "day_change": {
+            "type": "number",
+            "title": "Day Change"
+          },
+          "realized": {
+            "type": "number",
+            "title": "Realized"
+          },
+          "income": {
+            "type": "number",
+            "title": "Income"
+          },
+          "interest": {
+            "type": "number",
+            "title": "Interest"
+          },
+          "fees": {
+            "type": "number",
+            "title": "Fees"
+          },
+          "taxes": {
+            "type": "number",
+            "title": "Taxes"
+          },
+          "deposits": {
+            "type": "number",
+            "title": "Deposits"
+          },
+          "withdrawals": {
+            "type": "number",
+            "title": "Withdrawals"
+          }
+        },
+        "type": "object",
+        "required": [
+          "book_value",
+          "market_value",
+          "unrealized",
+          "day_change",
+          "realized",
+          "income",
+          "interest",
+          "fees",
+          "taxes",
+          "deposits",
+          "withdrawals"
+        ],
+        "title": "Totals"
+      },
+      "TransactionOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "account": {
+            "type": "string",
+            "title": "Account"
+          },
+          "trade_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Trade Date"
+          },
+          "settle_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Settle Date"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "symbol": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symbol"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "quantity": {
+            "type": "number",
+            "title": "Quantity"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "price_currency": {
+            "type": "string",
+            "title": "Price Currency"
+          },
+          "amount": {
+            "type": "number",
+            "title": "Amount"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "activity": {
+            "type": "string",
+            "title": "Activity"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "account",
+          "trade_date",
+          "settle_date",
+          "kind",
+          "symbol",
+          "description",
+          "quantity",
+          "price",
+          "price_currency",
+          "amount",
+          "currency",
+          "activity"
+        ],
+        "title": "TransactionOut"
+      },
+      "Upload": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "content": {
+            "type": "string",
+            "maxLength": 5000000,
+            "title": "Content"
+          },
+          "account": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "content"
+        ],
+        "title": "Upload"
       },
       "ValidationError": {
         "properties": {
