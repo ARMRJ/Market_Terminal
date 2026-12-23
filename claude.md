@@ -1,6 +1,6 @@
 # Market Terminal
 
-Personal Bloomberg-style market data web app. Status: phase 4 (MON + GP) built; live checks of 3a, 3b and phase 4 pending on the user's machine. See Roadmap.
+Personal Bloomberg-style market data web app. Status: phase 5 (workspaces saved and restored) built; live checks of 3a, 3b, 4 and 5 pending on the user's machine. See Roadmap.
 
 ## Commands
 Run `make help`. Main ones: `make install`, `make dev` (browser at http://127.0.0.1:5173), `make desktop`, `make desktop-dev`, `make test`, `make lint`, `make format`, `make ingest`, `make gen-client`.
@@ -62,7 +62,7 @@ Each screen opens inside the current tab as a panel; a tab can hold several pane
 - Refreshes on a timer from our API, which reads from our store (see ingest/serve split). Refresh interval is a setting, so a streaming path can replace polling later.
 - Watchlists are saved per tab/workspace and can be named and reloaded.
 - Clicking a row can open G for that symbol.
-- Built (4): `AAPL MSFT MON` or the add box; the panel's args are the list (`ScreenProps.setArgs`). `/api/quotes` gives last, change from the previous value (no % change for Percent-unit series), volume, data date, fetch time, source, error. Polls 15s/1m/5m. Asking for quotes marks series as watched; the scheduler re-fetches watched bar series every `MT_QUOTE_REFRESH_MINUTES` (default 5). Click/Enter opens G, Delete removes. Named watchlists come with phase 5 persistence.
+- Built (4): `AAPL MSFT MON` or the add box; the panel's args are the list (`ScreenProps.setArgs`). `/api/quotes` gives last, change from the previous value (no % change for Percent-unit series), volume, data date, fetch time, source, error. Polls 15s/1m/5m. Asking for quotes marks series as watched; the scheduler re-fetches watched bar series every `MT_QUOTE_REFRESH_MINUTES` (default 5). Click/Enter opens G, Delete removes. Named watchlists (Lists menu) are shared by all MON panels: `/api/watchlists`.
 
 ### G: graph
 - Plots one or more series: `AAPL G`, `AAPL MSFT RY.TO G`, `USDCAD G`. Any series from any source can be mixed. Unknown tickers are added on demand (docs/adr/0004).
@@ -74,7 +74,7 @@ Each screen opens inside the current tab as a panel; a tab can hold several pane
 - Built (3b): derived series `A/B` (ratio) and `A~B` (spread, same unit only), computed in the front end (`screens/g/derive.ts`). Inputs of different frequencies are aligned on the union of their dates with the last value carried forward; the method is in the series description.
 - Built (3b): the command bar suggests known series (`/api/series/search`) for the name being typed, including the operand after `/` or `~`; picking one completes it. Unknown tickers are still added on demand when G loads them.
 - Series come through the generic `get_series` contract using our own series ids, so G never knows which provider or frequency produced them. The API aligns series of different frequencies (daily prices vs monthly macro) by resampling, with the method shown to the user.
-- Chart settings (series list, range, mode, scale, style) are per panel; saved with the tab in phase 5 (component state for now).
+- Chart settings (series list, range, mode, scale, style) are per panel and saved with the workspace.
 - Charting: TradingView Lightweight Charts (see docs/adr/0003). Built-in log, % and rebase-to-100 scales; panes for different units; max two visible y-axes per pane. Downsample long histories (LTTB) before plotting.
 
 ### GP: price graph with technical analysis
@@ -140,7 +140,7 @@ Each screen opens inside the current tab as a panel; a tab can hold several pane
    - 3a: yfinance adapter, OHLC bars, tickers on demand, candles, panes per unit, rebase/%/log, date ranges. **Built**; live check pending.
    - 3b: spreads/ratios, frequency alignment, series search, more macro adapters (BoC rates, StatCan, ECB). **Built**; live check pending (catalog codes for BoC/ECB/StatCan were entered from docs: run `make ingest` and look for failed runs).
 4. MON + GP: AG Grid watchlist on the yfinance data, polling, row click opens G. **Built**; live check pending.
-5. Workspaces: persist and restore tabs and panels through the backend (state already has a `version` field).
+5. Workspaces: persist and restore tabs and panels through the backend (state already has a `version` field). **Built**: `GET/PUT /api/workspace` stores one JSON document the front end owns (`shell/persist.ts` validates and migrates by `version`; `shell/useWorkspaceSync.ts` loads at start, saves 600 ms after changes and on window close, and never saves before a successful load). Screens keep settings with `usePanelValue(props, key, initial)` (`screens/panelState.ts`): G's view, GP's style/indicators/magnet and drawings per instrument, MON's refresh and list name.
 6. Broker import: parser for the user's broker, idempotent import, positions and P&L.
 7. Packaging: PyInstaller build.
 
