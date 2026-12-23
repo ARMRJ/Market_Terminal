@@ -224,8 +224,8 @@ function MonScreen({ args, setArgs, openPanel }: ScreenProps) {
     const key = (e.event as KeyboardEvent | null | undefined)?.key
     if (!e.data || !key) return
     if (key === 'Enter') openGraph(e.data.symbol)
-    if (key === 'Delete' || key === 'Backspace') remove(e.data.symbol)
-    // Keep grid navigation keys away from the "type anywhere" command bar.
+    else if (key === 'Delete' || key === 'Backspace') remove(e.data.symbol)
+    else return // letters still open the command bar; Alt/Ctrl shortcuts still work
     e.event?.stopPropagation()
   }
 
