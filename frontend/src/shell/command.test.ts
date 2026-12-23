@@ -1,4 +1,41 @@
-import { argsFor, matchScore } from './command'
+import { argsFor, completeSeries, matchScore, seriesFragment, seriesName } from './command'
+
+describe('seriesFragment', () => {
+  it('is the last token being typed', () => {
+    expect(seriesFragment('aapl ms')).toBe('MS')
+  })
+
+  it('is the operand after a ratio or spread operator', () => {
+    expect(seriesFragment('AAPL/ms')).toBe('MS')
+    expect(seriesFragment('USDCAD~eur')).toBe('EUR')
+  })
+
+  it('is empty after a space or an operator', () => {
+    expect(seriesFragment('AAPL ')).toBe('')
+    expect(seriesFragment('AAPL/')).toBe('')
+    expect(seriesFragment('')).toBe('')
+  })
+})
+
+describe('completeSeries', () => {
+  it('replaces the fragment and adds a space', () => {
+    expect(completeSeries('aapl ms', 'MSFT')).toBe('aapl MSFT ')
+  })
+
+  it('keeps the first operand of a derived series', () => {
+    expect(completeSeries('AAPL/ms', 'MSFT')).toBe('AAPL/MSFT ')
+  })
+})
+
+describe('seriesName', () => {
+  it('uses the code part of the id', () => {
+    expect(seriesName('FX:USDCAD', ['FX:USDCAD', 'FX:EURCAD'])).toBe('USDCAD')
+  })
+
+  it('uses the full id when another series shares the code', () => {
+    expect(seriesName('RATE:X', ['RATE:X', 'MACRO:X'])).toBe('RATE:X')
+  })
+})
 
 describe('matchScore', () => {
   it('shows every function for an empty search', () => {

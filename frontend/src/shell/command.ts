@@ -31,6 +31,32 @@ export function matchScore(mnemonic: string, title: string, search: string): num
   return title.toUpperCase().includes(search.trim().toUpperCase()) ? 0.3 : 0
 }
 
+/**
+ * The series name being typed: the end of the last token, after any `/` or `~` operator
+ * (`AAPL/MS` → `MS`). Empty once the user has typed a space after it.
+ */
+export function seriesFragment(search: string): string {
+  if (/\s$/.test(search)) return ''
+  const last = search.split(/\s+/).at(-1) ?? ''
+  return (last.split(/[/~]/).at(-1) ?? '').toUpperCase()
+}
+
+/** `search` with the fragment being typed replaced by `name`, ready for the next token. */
+export function completeSeries(search: string, name: string): string {
+  const fragment = seriesFragment(search)
+  return `${search.slice(0, search.length - fragment.length)}${name} `
+}
+
+/**
+ * What to type for a series: its code (`FX:USDCAD` → `USDCAD`), unless another listed
+ * series has the same code, then the full id.
+ */
+export function seriesName(id: string, others: readonly string[]): string {
+  const code = (s: string) => s.split(':').at(-1) ?? s
+  const shared = others.some((o) => o !== id && code(o) === code(id))
+  return shared ? id : code(id)
+}
+
 /** The arguments to pass when the user picks `mnemonic`: every token except the function's. */
 export function argsFor(mnemonic: string, search: string): string[] {
   const tokens = tokenize(search)
