@@ -16,7 +16,7 @@ from market_terminal.adapters.adsbdb import Adsbdb
 from market_terminal.adapters.aerodatabox import AeroDataBox
 from market_terminal.adapters.opensky import OpenSky
 from market_terminal.adapters.rss import RssFeeds
-from market_terminal.api import flights, health, news, quotes, series
+from market_terminal.api import flights, health, news, quotes, series, workspace
 from market_terminal.catalog import CATALOG
 from market_terminal.config import Settings
 from market_terminal.domain.ports import FlightSource, NewsProvider, RouteSource, SeriesProvider
@@ -105,6 +105,7 @@ def create_app(
     app.include_router(quotes.router, prefix="/api")
     app.include_router(flights.router, prefix="/api")
     app.include_router(news.router, prefix="/api")
+    app.include_router(workspace.router, prefix="/api")
 
     if settings.static_dir is not None:
         app.mount("/", StaticFiles(directory=settings.static_dir, html=True), name="ui")
