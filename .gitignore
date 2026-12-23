@@ -18,6 +18,8 @@ dist/
 
 # Private data: market store, broker exports, trades (never commit)
 data/
+data/samples/
+samples/
 imports/
 *.duckdb
 *.duckdb.wal
