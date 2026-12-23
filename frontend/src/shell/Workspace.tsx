@@ -12,6 +12,8 @@ function Kbd({ children }: { children: string }) {
 
 function PanelFrame({ panel }: { panel: Panel }) {
   const closePanel = useTabs((s) => s.closePanel)
+  const setPanelArgs = useTabs((s) => s.setPanelArgs)
+  const openPanel = useTabs((s) => s.openPanel)
   const screen = getScreen(panel.mnemonic)
   const Screen = screen?.component
 
@@ -34,7 +36,11 @@ function PanelFrame({ panel }: { panel: Panel }) {
       </header>
       <div className="min-h-0 flex-1 overflow-auto">
         {Screen ? (
-          <Screen args={panel.args} />
+          <Screen
+            args={panel.args}
+            setArgs={(args) => setPanelArgs(panel.id, args)}
+            openPanel={openPanel}
+          />
         ) : (
           <p className="p-3 text-down">Unknown function {panel.mnemonic}</p>
         )}

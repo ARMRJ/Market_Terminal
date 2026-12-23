@@ -37,6 +37,7 @@ interface TabsActions {
   move(id: string, overId: string): void
   openPanel(mnemonic: string, args: string[]): void
   closePanel(panelId: string): void
+  setPanelArgs(panelId: string, args: string[]): void
 }
 
 let counter = 0
@@ -114,6 +115,15 @@ export const useTabs = create<TabsData & TabsActions>()((set, get) => ({
     const panel: Panel = { id: newId('panel'), mnemonic, args }
     set((s) => ({
       tabs: s.tabs.map((t) => (t.id === s.activeId ? { ...t, panels: [...t.panels, panel] } : t)),
+    }))
+  },
+
+  setPanelArgs(panelId, args) {
+    set((s) => ({
+      tabs: s.tabs.map((t) => ({
+        ...t,
+        panels: t.panels.map((p) => (p.id === panelId ? { ...p, args } : p)),
+      })),
     }))
   },
 

@@ -110,4 +110,15 @@ describe('labels and panels', () => {
     state().closePanel(second?.panels[0]?.id ?? '')
     expect(state().tabs[1]?.panels).toHaveLength(0)
   })
+
+  it('replaces one panel’s args and relabels the tab', () => {
+    state().openPanel('MON', ['AAPL'])
+    state().openPanel('G', ['AAPL'])
+    const [mon, g] = state().tabs[0]?.panels ?? []
+    state().setPanelArgs(mon?.id ?? '', ['AAPL', 'MSFT'])
+    const panels = state().tabs[0]?.panels
+    expect(panels?.[0]?.args).toEqual(['AAPL', 'MSFT'])
+    expect(panels?.[1]).toBe(g)
+    expect(firstLabel()).toBe('AAPL MSFT MON · AAPL G')
+  })
 })

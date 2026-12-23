@@ -7,6 +7,10 @@ import type { ComponentType } from 'react'
 
 export interface ScreenProps {
   args: string[]
+  /** Replace this panel's arguments (e.g. MON's symbol list); saved with the tab. */
+  setArgs(args: string[]): void
+  /** Open another function in the same tab, e.g. G from a MON row. */
+  openPanel(mnemonic: string, args: string[]): void
 }
 
 export interface ScreenDef {
