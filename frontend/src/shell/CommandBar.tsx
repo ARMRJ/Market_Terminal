@@ -62,8 +62,9 @@ export function CommandBar() {
       filter={(value, query, keywords) =>
         keywords?.[0] === SERIES ? SERIES_SCORE : matchScore(value, keywords?.[0] ?? '', query)
       }
-      overlayClassName="fixed inset-0 bg-black/50"
-      contentClassName="fixed left-1/2 top-[18%] w-[min(560px,90vw)] -translate-x-1/2 overflow-hidden rounded-md border border-border-strong bg-surface shadow-2xl shadow-black/40"
+      // Anchored top left, just below the tab strip (h-9 in TitleBar), which stays visible.
+      overlayClassName="fixed inset-x-0 bottom-0 top-9 bg-black/40"
+      contentClassName="fixed left-2 top-10 w-[min(560px,calc(100vw-1rem))] overflow-hidden rounded-md border border-border-strong bg-surface shadow-2xl shadow-black/40"
     >
       <div className="flex items-center gap-2 border-b border-border px-3">
         <span className="num text-accent">&gt;</span>
