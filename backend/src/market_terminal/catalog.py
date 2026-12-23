@@ -11,9 +11,9 @@ def _boc(series_id: str, code: str, title: str, unit: str, frequency: str, desc:
     return SeriesDef(series_id, "boc", code, title, unit, frequency, desc)
 
 
-# Bank of Canada Valet and ECB SDMX codes below were entered from the providers'
-# documentation and have not been checked against the live APIs yet: run `make ingest`
-# and look for failed runs.
+# Bank of Canada Valet, ECB SDMX and Statistics Canada vector codes below were entered from
+# the providers' documentation and have not been checked against the live APIs yet: run
+# `make ingest` and look for failed runs.
 CATALOG: list[SeriesDef] = [
     SeriesDef(
         series_id="FX:USDCAD",
@@ -105,5 +105,35 @@ CATALOG: list[SeriesDef] = [
         "Percent",
         "Monthly",
         "Euro area headline HICP, annual rate of change.",
+    ),
+    # Statistics Canada: provider_code is the vector id; the table is in the description.
+    SeriesDef(
+        "MACRO:CA.CPI",
+        "statcan",
+        "v41690973",
+        "Canada CPI, all-items",
+        "Index, 2002=100",
+        "Monthly",
+        "Consumer Price Index, all-items, Canada, not seasonally adjusted (table 18-10-0004).",
+    ),
+    SeriesDef(
+        "MACRO:CA.UNEMP",
+        "statcan",
+        "v2062815",
+        "Canada unemployment rate",
+        "Percent",
+        "Monthly",
+        "Labour Force Survey, unemployment rate, 15 years and over, seasonally adjusted "
+        "(table 14-10-0287).",
+    ),
+    SeriesDef(
+        "MACRO:CA.GDP",
+        "statcan",
+        "v65201210",
+        "Canada real GDP (monthly)",
+        "Millions of chained 2017 dollars",
+        "Monthly",
+        "GDP at basic prices, all industries, seasonally adjusted at annual rates "
+        "(table 36-10-0434).",
     ),
 ]
