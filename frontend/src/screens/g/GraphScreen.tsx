@@ -1,10 +1,11 @@
 import { AlertTriangle, RefreshCw } from 'lucide-react'
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef } from 'react'
 import type { SeriesData } from '@/api/client'
 import { readChartTheme } from '@/charts/theme'
 import { createTimeSeriesChart, type Plot, type TimeSeriesChart } from '@/charts/timeSeriesChart'
 import { Segmented } from '@/components/ui/segmented'
 import { cn } from '@/lib/utils'
+import { usePanelValue } from '../panelState'
 import { registerScreen, type ScreenProps } from '../registry'
 import { operandIds, parseArg, resolveArgs } from './derive'
 import { changeOver, precisionOf } from './lines'
@@ -193,8 +194,18 @@ function Message({ children, tone = 'muted' }: { children: ReactNode; tone?: 'mu
 
 // -- screen ----------------------------------------------------------------------------
 
-function GraphScreen({ args }: ScreenProps) {
-  const [view, setView] = useState<ViewOptions>(DEFAULT_VIEW)
+function GraphScreen(props: ScreenProps) {
+  const { args } = props
+  const [savedView, setView] = usePanelValue<ViewOptions>(props, 'view', DEFAULT_VIEW)
+  // Fill in settings added since the panel was saved; ignore a range we no longer offer.
+  const view = useMemo<ViewOptions>(
+    () => ({
+      ...DEFAULT_VIEW,
+      ...savedView,
+      range: RANGES.includes(savedView.range) ? savedView.range : DEFAULT_VIEW.range,
+    }),
+    [savedView],
+  )
   const parsed = useMemo(() => args.map(parseArg), [args])
   const ids = useMemo(() => operandIds(parsed), [parsed])
   const queries = useSeries(ids)

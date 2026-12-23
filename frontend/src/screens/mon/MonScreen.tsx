@@ -10,8 +10,10 @@ import { AlertTriangle, Loader2, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Segmented } from '@/components/ui/segmented'
 import { gridTheme } from '@/grid/theme'
+import { usePanelValue } from '../panelState'
 import { registerScreen, type ScreenProps } from '../registry'
 import { type Quote, useQuotes } from './useQuotes'
+import { WatchlistMenu } from './WatchlistMenu'
 import {
   addSymbols,
   decimalsFor,
@@ -190,8 +192,11 @@ function AddBox({ onAdd }: { onAdd(input: string): void }) {
   )
 }
 
-function MonScreen({ args, setArgs, openPanel }: ScreenProps) {
-  const [poll, setPoll] = useState<Poll>('15000')
+function MonScreen(props: ScreenProps) {
+  const { args, setArgs, openPanel, setState } = props
+  const [savedPoll, setPoll] = usePanelValue<Poll>(props, 'poll', '15000')
+  const poll = POLL_OPTIONS.some((o) => o.value === savedPoll) ? savedPoll : '15000'
+  const [listName] = usePanelValue<string>(props, 'list', '')
   const quotes = useQuotes(args, Number(poll))
   const theme = useMemo(() => gridTheme(), [])
 
@@ -233,6 +238,14 @@ function MonScreen({ args, setArgs, openPanel }: ScreenProps) {
     <div className="flex h-full flex-col">
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-3 py-1">
         <AddBox onAdd={(input) => setArgs(addSymbols(args, input))} />
+        <WatchlistMenu
+          symbols={args}
+          current={listName || null}
+          onLoad={(name, symbols) => {
+            setArgs(symbols)
+            setState({ list: name })
+          }}
+        />
         <Segmented<Poll> label="Refresh" options={POLL_OPTIONS} value={poll} onChange={setPoll} />
         {quotes.error && (
           <span className="flex items-center gap-1 text-2xs text-down">

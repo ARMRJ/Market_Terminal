@@ -1,7 +1,9 @@
 import { X } from 'lucide-react'
 import { getScreen } from '@/screens/registry'
 import { SymbolEditor } from './SymbolEditor'
-import { type Panel, useTabs } from './tabsStore'
+import { type Panel, type PanelState, useTabs } from './tabsStore'
+
+const NO_STATE: PanelState = {}
 
 function Kbd({ children }: { children: string }) {
   return (
@@ -14,6 +16,7 @@ function Kbd({ children }: { children: string }) {
 function PanelFrame({ panel }: { panel: Panel }) {
   const closePanel = useTabs((s) => s.closePanel)
   const setPanelArgs = useTabs((s) => s.setPanelArgs)
+  const setPanelState = useTabs((s) => s.setPanelState)
   const openPanel = useTabs((s) => s.openPanel)
   const screen = getScreen(panel.mnemonic)
   const Screen = screen?.component
@@ -38,6 +41,8 @@ function PanelFrame({ panel }: { panel: Panel }) {
           <Screen
             args={panel.args}
             setArgs={(args) => setPanelArgs(panel.id, args)}
+            state={panel.state ?? NO_STATE}
+            setState={(patch) => setPanelState(panel.id, patch)}
             openPanel={openPanel}
           />
         ) : (

@@ -21,6 +21,7 @@ import {
   type CandleStyle,
   createTaChart,
   DRAW_TOOLS,
+  type Drawing,
   type DrawTool,
   MAIN_INDICATORS,
   SUB_INDICATORS,
@@ -31,6 +32,7 @@ import { Segmented } from '@/components/ui/segmented'
 import { cn } from '@/lib/utils'
 import { useRefreshSeries, useSeries } from '../g/useSeries'
 import { formatNumber, formatSigned } from '../mon/watchlist'
+import { usePanelValue } from '../panelState'
 import { registerScreen, type ScreenProps } from '../registry'
 import { pricePrecision, toCandles } from './candles'
 
@@ -160,7 +162,8 @@ function Message({ children, tone = 'muted' }: { children: ReactNode; tone?: 'mu
   )
 }
 
-function GpScreen({ args }: ScreenProps) {
+function GpScreen(props: ScreenProps) {
+  const { args } = props
   const symbol = args[0] ?? ''
   const derived = /[/~]/.test(symbol)
   const [query] = useSeries(symbol && !derived ? [symbol] : [])
@@ -168,10 +171,18 @@ function GpScreen({ args }: ScreenProps) {
   const data = query?.data
   const isBars = data?.series.kind === 'bars'
 
-  const [style, setStyle] = useState<CandleStyle>('candles')
-  const [main, setMain] = useState<string[]>(['MA'])
-  const [sub, setSub] = useState<string[]>(['VOL'])
-  const [magnet, setMagnet] = useState(false)
+  // Saved with the panel. Indicator names we no longer offer are dropped.
+  const [savedStyle, setStyle] = usePanelValue<CandleStyle>(props, 'style', 'candles')
+  const style = STYLES.some((s) => s.value === savedStyle) ? savedStyle : 'candles'
+  const [savedMain, setMain] = usePanelValue<string[]>(props, 'main', ['MA'])
+  const main = savedMain.filter((n) => (MAIN_INDICATORS as readonly string[]).includes(n))
+  const [savedSub, setSub] = usePanelValue<string[]>(props, 'sub', ['VOL'])
+  const sub = savedSub.filter((n) => (SUB_INDICATORS as readonly string[]).includes(n))
+  const [magnet, setMagnet] = usePanelValue(props, 'magnet', false)
+  /** Drawings per instrument (by series id), so switching back brings them back. */
+  const [drawings, setDrawings] = usePanelValue<Record<string, Drawing[]>>(props, 'drawings', {})
+  const drawingsRef = useRef(drawings)
+  drawingsRef.current = drawings
   const [noteOpen, setNoteOpen] = useState(false)
 
   const container = useRef<HTMLDivElement>(null)
@@ -190,12 +201,22 @@ function GpScreen({ args }: ScreenProps) {
   const candles = useMemo(() => (data ? toCandles(data) : []), [data])
   useEffect(() => {
     if (!data || candles.length === 0) return
-    chart.current?.setData(candles, {
-      ticker: data.series.id,
-      pricePrecision: pricePrecision(candles),
-      volumePrecision: 0,
-    })
+    const id = data.series.id
+    chart.current?.setData(
+      candles,
+      { ticker: id, pricePrecision: pricePrecision(candles), volumePrecision: 0 },
+      drawingsRef.current[id] ?? [],
+    )
   }, [data, candles])
+
+  const seriesId = data?.series.id
+  useEffect(() => {
+    chart.current?.onDrawingsChange((list) => {
+      if (!seriesId) return
+      const { [seriesId]: _old, ...others } = drawingsRef.current
+      setDrawings(list.length > 0 ? { ...others, [seriesId]: list } : others)
+    })
+  })
 
   // Value series have no OHLC or volume: line only, no volume pane.
   const effectiveStyle = isBars || !data ? style : 'line'

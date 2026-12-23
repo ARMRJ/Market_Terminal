@@ -53,8 +53,17 @@ export interface InstrumentInfo {
   volumePrecision: number
 }
 
+/** A drawing as saved with the panel: which tool, where (time, price), and a note's text. */
+export interface Drawing {
+  tool: DrawTool
+  points: { time: number; value: number }[]
+  text?: string
+}
+
 export interface TaChart {
-  setData(candles: Candle[], info: InstrumentInfo): void
+  /** Show `candles`. For a different instrument than before, its `drawings` replace the
+   * current ones (they belong to each instrument's prices). */
+  setData(candles: Candle[], info: InstrumentInfo, drawings?: readonly Drawing[]): void
   setStyle(style: CandleStyle): void
   setIndicators(main: readonly string[], sub: readonly string[]): void
   /** Start drawing with `tool`; the user places its points on the chart. */
@@ -62,6 +71,8 @@ export interface TaChart {
   /** Snap drawing points to candle open/high/low/close. */
   setMagnet(on: boolean): void
   clearDrawings(): void
+  /** Called with all drawings after the user adds, moves or removes one. */
+  onDrawingsChange(listener: (drawings: Drawing[]) => void): void
   destroy(): void
 }
 
@@ -174,6 +185,59 @@ export function createTaChart(container: HTMLElement, theme: ChartTheme): TaChar
   let ticker: string | null = null
   let mode: OverlayMode = 'normal'
   const shown = new Set<string>()
+  let listener: ((drawings: Drawing[]) => void) | null = null
+  /** Set while we change drawings ourselves, so only user edits are reported. */
+  let quiet = false
+
+  const toolOf = (overlay: string) =>
+    (Object.keys(DRAW_TOOLS) as DrawTool[]).find((t) => DRAW_TOOLS[t].overlay === overlay)
+
+  const drawings = (): Drawing[] =>
+    chart.getOverlays({ groupId: DRAWINGS }).flatMap((o) => {
+      const tool = toolOf(o.name)
+      const points = o.points.flatMap((p) =>
+        typeof p.timestamp === 'number' && typeof p.value === 'number'
+          ? [{ time: p.timestamp, value: p.value }]
+          : [],
+      )
+      if (!tool || points.length === 0) return []
+      return [{ tool, points, ...(typeof o.extendData === 'string' ? { text: o.extendData } : {}) }]
+    })
+
+  const emit = () => {
+    if (!quiet) listener?.(drawings())
+  }
+
+  const create = (tool: DrawTool, extra: { points?: Drawing['points']; text?: string }) => {
+    chart.createOverlay({
+      name: DRAW_TOOLS[tool].overlay,
+      groupId: DRAWINGS,
+      mode,
+      ...(extra.text ? { extendData: extra.text } : {}),
+      ...(extra.points
+        ? { points: extra.points.map((p) => ({ timestamp: p.time, value: p.value })) }
+        : {}),
+      onDrawEnd: emit,
+      onPressedMoveEnd: emit,
+      onRemoved: emit,
+      // Right-click a drawing to delete it.
+      onRightClick: ({ overlay }) => {
+        chart.removeOverlay({ id: overlay.id })
+      },
+    })
+  }
+
+  const replaceDrawings = (list: readonly Drawing[]) => {
+    quiet = true
+    try {
+      chart.removeOverlay({ groupId: DRAWINGS })
+      for (const d of list) {
+        if (DRAW_TOOLS[d.tool]) create(d.tool, { points: d.points, text: d.text })
+      }
+    } finally {
+      quiet = false
+    }
+  }
 
   chart.setDataLoader({
     // All history is loaded at once; there is nothing further to page in.
@@ -185,11 +249,9 @@ export function createTaChart(container: HTMLElement, theme: ChartTheme): TaChar
   observer.observe(container)
 
   return {
-    setData(candles, info) {
+    setData(candles, info, saved = []) {
       data = candles.map(toKLine)
       if (info.ticker !== ticker) {
-        // Drawings belong to the previous instrument's prices.
-        if (ticker !== null) chart.removeOverlay({ groupId: DRAWINGS })
         ticker = info.ticker
         // Loads the data through the loader.
         chart.setSymbol({
@@ -197,6 +259,7 @@ export function createTaChart(container: HTMLElement, theme: ChartTheme): TaChar
           pricePrecision: info.pricePrecision,
           volumePrecision: info.volumePrecision,
         })
+        replaceDrawings(saved)
       } else {
         chart.resetData() // same instrument, new bars: drawings stay
       }
@@ -224,16 +287,7 @@ export function createTaChart(container: HTMLElement, theme: ChartTheme): TaChar
     },
 
     draw(tool, text) {
-      chart.createOverlay({
-        name: DRAW_TOOLS[tool].overlay,
-        groupId: DRAWINGS,
-        mode,
-        ...(text ? { extendData: text } : {}),
-        // Right-click a drawing to delete it.
-        onRightClick: ({ overlay }) => {
-          chart.removeOverlay({ id: overlay.id })
-        },
-      })
+      create(tool, { text })
     },
 
     setMagnet(on) {
@@ -242,7 +296,14 @@ export function createTaChart(container: HTMLElement, theme: ChartTheme): TaChar
     },
 
     clearDrawings() {
+      quiet = true
       chart.removeOverlay({ groupId: DRAWINGS })
+      quiet = false
+      emit()
+    },
+
+    onDrawingsChange(next) {
+      listener = next
     },
 
     destroy() {

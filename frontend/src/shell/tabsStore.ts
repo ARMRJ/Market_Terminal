@@ -6,10 +6,14 @@ import { create } from 'zustand'
  * phase 5 can persist it through the backend and migrate old saves.
  */
 
+/** A screen's own saved settings (G's range, GP's indicators and drawings, ...). */
+export type PanelState = Record<string, unknown>
+
 export interface Panel {
   id: string
   mnemonic: string
   args: string[]
+  state?: PanelState
 }
 
 export interface Tab {
@@ -38,6 +42,8 @@ interface TabsActions {
   openPanel(mnemonic: string, args: string[]): void
   closePanel(panelId: string): void
   setPanelArgs(panelId: string, args: string[]): void
+  /** Merge `patch` into a panel's saved settings. */
+  setPanelState(panelId: string, patch: PanelState): void
 }
 
 let counter = 0
@@ -123,6 +129,17 @@ export const useTabs = create<TabsData & TabsActions>()((set, get) => ({
       tabs: s.tabs.map((t) => ({
         ...t,
         panels: t.panels.map((p) => (p.id === panelId ? { ...p, args } : p)),
+      })),
+    }))
+  },
+
+  setPanelState(panelId, patch) {
+    set((s) => ({
+      tabs: s.tabs.map((t) => ({
+        ...t,
+        panels: t.panels.map((p) =>
+          p.id === panelId ? { ...p, state: { ...p.state, ...patch } } : p,
+        ),
       })),
     }))
   },

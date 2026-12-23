@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react'
+import type { PanelState } from '@/shell/tabsStore'
 
 /**
  * Every terminal function (MON, G, ...) registers itself here. The command bar
@@ -9,6 +10,10 @@ export interface ScreenProps {
   args: string[]
   /** Replace this panel's arguments (e.g. MON's symbol list); saved with the tab. */
   setArgs(args: string[]): void
+  /** This panel's saved settings, restored with the tab (see `usePanelValue`). */
+  state: PanelState
+  /** Merge settings into `state`; they are saved with the workspace. */
+  setState(patch: PanelState): void
   /** Open another function in the same tab, e.g. G from a MON row. */
   openPanel(mnemonic: string, args: string[]): void
 }
