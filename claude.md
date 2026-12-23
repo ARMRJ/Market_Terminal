@@ -1,6 +1,6 @@
 # Market Terminal
 
-Personal Bloomberg-style market data web app. Status: phase 3b (derived series, series search, BoC/ECB/StatCan macro series) built; live checks of 3a and 3b pending on the user's machine. See Roadmap.
+Personal Bloomberg-style market data web app. Status: phase 4 in progress: MON built (GP next); live checks of 3a, 3b and MON pending on the user's machine. See Roadmap.
 
 ## Commands
 Run `make help`. Main ones: `make install`, `make dev` (browser at http://127.0.0.1:5173), `make desktop`, `make desktop-dev`, `make test`, `make lint`, `make format`, `make ingest`, `make gen-client`.
@@ -23,11 +23,13 @@ backend/src/market_terminal/   app.py (factory, lifespan, token middleware), con
   adapters/                    one module per provider (boc.py, ecb.py, statcan.py, yahoo.py); default_providers()
   store/                       SeriesStore (DuckDB) + numbered SQL migrations
   ingest/                      IngestService, scheduler, `python -m market_terminal.ingest`
-  api/                         routers (health, series incl. /series/search); response models are the API contract
+  api/                         routers (health, series incl. /series/search, quotes); response models are the API contract
                                planned: services/ (P&L)
 backend/tests/                 offline: fixtures/ hold recorded provider responses; FakeProvider in conftest
 frontend/src/api/              generated schema.d.ts, typed client + QueryClient
 frontend/src/charts/           chart wrappers (library-specific code lives only here) + theme from tokens
+frontend/src/grid/             AG Grid setup (module registration, theme from tokens)
+frontend/src/components/ui/    shared controls (Segmented)
 frontend/src/shell/            title bar + tabs, command bar, workspace, status bar, shortcuts, session token
 frontend/src/screens/          registry.ts; one folder per function (mon/, g/), each registers itself
 desktop/launcher.py            starts API thread, opens the window, JS bridge
@@ -47,7 +49,7 @@ References: Koyfin, current TradingView, Linear. Dark neutral greys (not pure bl
 
 ## Screens (opened from the command bar by typing the mnemonic)
 Each screen opens inside the current tab as a panel; a tab can hold several panels.
-- Command syntax (decided): Bloomberg order, arguments then function: `AAPL MSFT G`. Function first (`G AAPL`) also works. Typing any letter outside an input opens the command bar; Ctrl+K too.
+- Command syntax (decided): Bloomberg order, arguments then function: `AAPL MSFT G`. Function first (`G AAPL`) also works. Typing any letter outside an input opens the command bar (top left, below the tabs); Ctrl+K too.
 - Screen registry: each screen calls `registerScreen({ mnemonic, title, description, component })` and is imported in `frontend/src/screens/index.ts`. The command bar and workspace only read the registry; a new screen touches nothing else.
 - Shortcuts (mapping in `frontend/src/shell/shortcuts.ts`): two sets for tabs.
   - Ctrl, Chrome-style, desktop window only (browsers reserve these and never pass them to a page): Ctrl+T new, Ctrl+W close, Ctrl+Tab / Ctrl+Shift+Tab or Ctrl+PgDn/PgUp switch, Ctrl+1..8 jump, Ctrl+9 last. Ctrl+K command bar.
@@ -60,6 +62,7 @@ Each screen opens inside the current tab as a panel; a tab can hold several pane
 - Refreshes on a timer from our API, which reads from our store (see ingest/serve split). Refresh interval is a setting, so a streaming path can replace polling later.
 - Watchlists are saved per tab/workspace and can be named and reloaded.
 - Clicking a row can open G for that symbol.
+- Built (4): `AAPL MSFT MON` or the add box; the panel's args are the list (`ScreenProps.setArgs`). `/api/quotes` gives last, change from the previous value (no % change for Percent-unit series), volume, data date, fetch time, source, error. Polls 15s/1m/5m. Asking for quotes marks series as watched; the scheduler re-fetches watched bar series every `MT_QUOTE_REFRESH_MINUTES` (default 5). Click/Enter opens G, Delete removes. Named watchlists come with phase 5 persistence.
 
 ### G: graph
 - Plots one or more series: `AAPL G`, `AAPL MSFT RY.TO G`, `USDCAD G`. Any series from any source can be mixed. Unknown tickers are added on demand (docs/adr/0004).
@@ -125,7 +128,7 @@ Each screen opens inside the current tab as a panel; a tab can hold several pane
 3. G complete.
    - 3a: yfinance adapter, OHLC bars, tickers on demand, candles, panes per unit, rebase/%/log, date ranges. **Built**; live check pending.
    - 3b: spreads/ratios, frequency alignment, series search, more macro adapters (BoC rates, StatCan, ECB). **Built**; live check pending (catalog codes for BoC/ECB/StatCan were entered from docs: run `make ingest` and look for failed runs).
-4. MON + GP: AG Grid watchlist on the yfinance data, polling, row click opens G.
+4. MON + GP: AG Grid watchlist on the yfinance data, polling, row click opens G. MON **built**; GP next.
 5. Workspaces: persist and restore tabs and panels through the backend (state already has a `version` field).
 6. Broker import: parser for the user's broker, idempotent import, positions and P&L.
 7. Packaging: PyInstaller build.
