@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     # Background ingest: a daily schedule plus a catch-up at startup for stale series.
     scheduler_enabled: bool = True
     stale_after_hours: float = 12
+    # How often series shown in MON are re-fetched from their provider (bar series only).
+    quote_refresh_minutes: float = 5
 
     @property
     def db_path(self) -> Path:

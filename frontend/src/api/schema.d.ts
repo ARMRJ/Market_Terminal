@@ -104,6 +104,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/quotes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Quotes
+         * @description One quote per requested id, in order. `ids` may be our ids (EQ:AAPL) or codes (AAPL).
+         *     Unknown symbols come back with `id: null`; nothing is fetched from providers here.
+         */
+        get: operations["get_quotes_api_quotes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -168,6 +189,39 @@ export interface components {
             time: string;
             /** Value */
             value: number;
+        };
+        /** Quote */
+        Quote: {
+            /** Symbol */
+            symbol: string;
+            /** Id */
+            id: string | null;
+            /** Title */
+            title: string;
+            /** Kind */
+            kind: ("values" | "bars") | null;
+            /** Unit */
+            unit: string;
+            /** Currency */
+            currency: string;
+            /** Last */
+            last: number | null;
+            /** Change */
+            change: number | null;
+            /** Change Pct */
+            change_pct: number | null;
+            /** Volume */
+            volume: number | null;
+            /** Date */
+            date: string | null;
+            /** Prev Date */
+            prev_date: string | null;
+            /** As Of */
+            as_of: string | null;
+            /** Sources */
+            sources: string[];
+            /** Error */
+            error: string | null;
         };
         /** SeriesData */
         SeriesData: {
@@ -407,6 +461,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_quotes_api_quotes_get: {
+        parameters: {
+            query: {
+                ids: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Quote"][];
+                };
             };
             /** @description Validation Error */
             422: {

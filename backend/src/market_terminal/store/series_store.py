@@ -269,6 +269,24 @@ class SeriesStore:
             ).fetchone()
         return (row[0], row[1]) if row else (None, None)
 
+    def latest(self, series_id: str, n: int = 2) -> list[tuple[date, float, float | None]]:
+        """The last `n` (date, value, volume) rows, newest first. For bar series the value
+        is the close as quoted; volume is None for value series."""
+        with self._lock:
+            rows = self._conn.execute(
+                """
+                SELECT d, v, vol FROM (
+                    SELECT obs_date AS d, value AS v, NULL::DOUBLE AS vol
+                    FROM observations WHERE series_id = ?
+                    UNION ALL
+                    SELECT bar_date, close, volume FROM bars WHERE series_id = ?
+                )
+                ORDER BY d DESC LIMIT ?
+                """,
+                [series_id, series_id, n],
+            ).fetchall()
+        return [(d, v, vol) for d, v, vol in rows]
+
     def sources(self, series_id: str) -> list[str]:
         with self._lock:
             rows = self._conn.execute(

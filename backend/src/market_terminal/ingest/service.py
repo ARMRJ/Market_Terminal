@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+import threading
+from collections.abc import Callable, Iterable
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
@@ -27,6 +28,35 @@ class IngestService:
         self._store = store
         self._providers = providers
         self._now = clock
+        #: Series a screen asked quotes for, and when it last asked (see `watch`).
+        self._watched: dict[str, datetime] = {}
+        self._watch_lock = threading.Lock()
+
+    def watch(self, series_ids: Iterable[str]) -> None:
+        """Note that a screen (MON) is showing these series now, so `refresh_watched`
+        keeps them fresh during the day. Forgotten once nobody asks for a while."""
+        now = self._now()
+        with self._watch_lock:
+            for sid in series_ids:
+                self._watched[sid] = now
+
+    def refresh_watched(self, max_age: timedelta, watched_within: timedelta) -> list[IngestRun]:
+        """Re-ingest bar series asked for within `watched_within` whose last successful run
+        is older than `max_age`. Value series (central bank, macro) publish once a day at
+        most and are left to the daily schedule."""
+        now = self._now()
+        with self._watch_lock:
+            self._watched = {s: t for s, t in self._watched.items() if now - t <= watched_within}
+            watched = list(self._watched)
+        due = []
+        for sid in watched:
+            series = self._store.get_series(sid)
+            if series is None or series.kind != "bars":
+                continue
+            ok = self._store.last_run(sid, status="ok")
+            if ok is None or now - ok.finished_at >= max_age:
+                due.append(sid)
+        return [self.ingest(sid) for sid in due]
 
     def ingest(self, series_id: str) -> IngestRun:
         """Fetch new (and recently revised) values for one series. Never raises for provider

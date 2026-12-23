@@ -67,3 +67,35 @@ def test_ingest_stale_skips_fresh_series(fake_provider: FakeProvider) -> None:
     service.ingest("FX:USDCAD")
     assert service.ingest_stale(timedelta(hours=12)) == []
     assert len(service.ingest_stale(timedelta(0))) == 1
+
+
+def watched_setup(provider: FakeProvider) -> tuple[list[datetime], IngestService]:
+    """A bar series (refreshed while watched) and a value series (left to the daily job)."""
+    clock = [NOW]
+    store = SeriesStore(":memory:")
+    store.upsert_series(SeriesDef("EQ:AAPL", "boc", "AAPL", "Apple", kind="bars"))
+    store.upsert_series(SeriesDef("FX:USDCAD", "boc", "FXUSDCAD", "USD/CAD"))
+    return clock, IngestService(store, {"boc": provider}, clock=lambda: clock[0])
+
+
+def test_refresh_watched_refetches_watched_bar_series_when_due(
+    fake_provider: FakeProvider,
+) -> None:
+    clock, service = watched_setup(fake_provider)
+    service.ingest("EQ:AAPL")
+    service.watch(["EQ:AAPL", "FX:USDCAD"])
+    every = timedelta(minutes=5)
+
+    assert service.refresh_watched(every, 2 * every) == []  # just fetched
+    clock[0] = NOW + every
+    runs = service.refresh_watched(every, 2 * every)
+    assert [r.series_id for r in runs] == ["EQ:AAPL"]  # value series left alone
+
+
+def test_refresh_watched_forgets_series_nobody_asked_for(fake_provider: FakeProvider) -> None:
+    clock, service = watched_setup(fake_provider)
+    service.watch(["EQ:AAPL"])
+    every = timedelta(minutes=5)
+    clock[0] = NOW + 3 * every
+    assert service.refresh_watched(every, 2 * every) == []
+    assert fake_provider.calls == []

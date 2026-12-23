@@ -1,6 +1,7 @@
 """Adding tickers on demand and reading bars through the API, with a fake Yahoo client."""
 
 from collections.abc import Iterator
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
@@ -9,6 +10,7 @@ from fastapi.testclient import TestClient
 from market_terminal.adapters.yahoo import YahooFinance
 from market_terminal.app import create_app
 from market_terminal.config import Settings
+from market_terminal.domain.models import Observation
 from tests.conftest import FakeProvider
 from tests.test_yahoo_adapter import FakeYahoo
 
@@ -87,3 +89,46 @@ def test_known_catalog_series_never_hits_yahoo(client: TestClient, yahoo: FakeYa
     response = client.post("/api/series", json={"symbol": "USDCAD"})
     assert response.json()["id"] == "FX:USDCAD"
     assert yahoo.calls == []
+
+
+def test_quotes_give_last_change_and_volume(client: TestClient) -> None:
+    client.post("/api/series", json={"symbol": "AAPL"})
+    [quote] = client.get("/api/quotes", params={"ids": ["AAPL"]}).json()
+    assert quote["id"] == "EQ:AAPL" and quote["symbol"] == "AAPL"
+    assert quote["last"] == 232.7
+    assert quote["change"] == pytest.approx(2.3)
+    assert quote["change_pct"] == pytest.approx(2.3 / 230.4 * 100)
+    assert quote["volume"] == 55_000_000
+    assert (quote["date"], quote["prev_date"]) == ("2026-11-18", "2026-11-17")
+    assert quote["sources"] == ["Yahoo Finance"] and quote["error"] is None
+
+
+def test_quotes_keep_order_and_report_unknown_without_fetching(
+    client: TestClient, yahoo: FakeYahoo
+) -> None:
+    client.post("/api/series/FX:USDCAD/refresh")
+    quotes = client.get("/api/quotes", params={"ids": ["NOPE", "USDCAD"]}).json()
+    assert [q["symbol"] for q in quotes] == ["NOPE", "USDCAD"]
+    assert quotes[0]["id"] is None and "NOPE" in quotes[0]["error"]
+    assert quotes[1]["last"] == 1.4326 and quotes[1]["volume"] is None
+    assert yahoo.calls == []
+
+
+def test_quotes_for_series_without_data(client: TestClient) -> None:
+    [quote] = client.get("/api/quotes", params={"ids": ["FX:EURCAD"]}).json()
+    assert quote["id"] == "FX:EURCAD"
+    assert quote["last"] is None and quote["change"] is None and quote["date"] is None
+
+
+def test_percent_series_have_no_percent_change(client: TestClient) -> None:
+    store = client.app.state.store  # type: ignore[attr-defined]
+    now = datetime.now(UTC)
+    store.upsert_observations(
+        "RATE:CA.POLICY",
+        [Observation(date(2026, 10, 1), 2.5), Observation(date(2026, 12, 1), 2.25)],
+        "Bank of Canada",
+        now,
+    )
+    [quote] = client.get("/api/quotes", params={"ids": ["RATE:CA.POLICY"]}).json()
+    assert quote["change"] == pytest.approx(-0.25)
+    assert quote["change_pct"] is None

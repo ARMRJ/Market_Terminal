@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 
 from market_terminal import __version__
 from market_terminal.adapters import default_providers
-from market_terminal.api import health, series
+from market_terminal.api import health, quotes, series
 from market_terminal.catalog import CATALOG
 from market_terminal.config import Settings
 from market_terminal.domain.ports import SeriesProvider
@@ -41,7 +41,11 @@ def create_app(
         app.state.store = store
         app.state.ingest = ingest
         scheduler = (
-            start_scheduler(ingest, timedelta(hours=settings.stale_after_hours))
+            start_scheduler(
+                ingest,
+                stale_after=timedelta(hours=settings.stale_after_hours),
+                quote_refresh=timedelta(minutes=settings.quote_refresh_minutes),
+            )
             if settings.scheduler_enabled
             else None
         )
@@ -68,6 +72,7 @@ def create_app(
 
     app.include_router(health.router, prefix="/api")
     app.include_router(series.router, prefix="/api")
+    app.include_router(quotes.router, prefix="/api")
 
     if settings.static_dir is not None:
         app.mount("/", StaticFiles(directory=settings.static_dir, html=True), name="ui")
