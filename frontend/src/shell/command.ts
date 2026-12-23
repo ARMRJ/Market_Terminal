@@ -31,6 +31,11 @@ export function matchScore(mnemonic: string, title: string, search: string): num
   return title.toUpperCase().includes(search.trim().toUpperCase()) ? 0.3 : 0
 }
 
+/** Panel arguments from typed text: `aapl  msft/spy` → `['AAPL', 'MSFT/SPY']`. */
+export function parseArgs(input: string): string[] {
+  return tokenize(input)
+}
+
 /**
  * The series name being typed: the end of the last token, after any `/` or `~` operator
  * (`AAPL/MS` → `MS`). Empty once the user has typed a space after it.
@@ -63,4 +68,22 @@ export function argsFor(mnemonic: string, search: string): string[] {
   const index = functionTokenIndex(tokens, mnemonic.toUpperCase())
   if (index < 0) return tokens.length === 1 ? [] : tokens
   return tokens.filter((_, i) => i !== index)
+}
+
+/** A panel's new args when tickers typed alone are sent to it: replaced, or appended once. */
+export function retarget(
+  current: readonly string[],
+  typed: readonly string[],
+  mode: 'replace' | 'append',
+): string[] {
+  if (mode === 'replace') return [...typed]
+  return [...current, ...typed.filter((t, i) => !current.includes(t) && typed.indexOf(t) === i)]
+}
+
+/** True when the input names a function (`AAPL G`, `MO`), so it isn't just tickers. */
+export function namesFunction(
+  screens: readonly { mnemonic: string; title: string }[],
+  search: string,
+): boolean {
+  return screens.some((s) => matchScore(s.mnemonic, s.title, search) >= 0.8)
 }

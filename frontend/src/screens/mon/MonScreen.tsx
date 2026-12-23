@@ -273,4 +273,5 @@ registerScreen({
   title: 'Market monitor',
   description: 'Watchlist of tickers across asset classes',
   component: MonScreen,
+  argsMode: 'append',
 })

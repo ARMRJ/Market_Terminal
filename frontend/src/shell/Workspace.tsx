@@ -1,5 +1,6 @@
 import { X } from 'lucide-react'
 import { getScreen } from '@/screens/registry'
+import { SymbolEditor } from './SymbolEditor'
 import { type Panel, useTabs } from './tabsStore'
 
 function Kbd({ children }: { children: string }) {
@@ -21,9 +22,7 @@ function PanelFrame({ panel }: { panel: Panel }) {
     <section className="flex min-h-0 min-w-0 flex-col bg-surface">
       <header className="flex h-7 shrink-0 items-center gap-2 border-b border-border px-2">
         <span className="num text-2xs font-semibold text-accent">{panel.mnemonic}</span>
-        {panel.args.length > 0 && (
-          <span className="num truncate text-2xs text-fg">{panel.args.join(' ')}</span>
-        )}
+        <SymbolEditor args={panel.args} onChange={(args) => setPanelArgs(panel.id, args)} />
         <span className="truncate text-2xs text-fg-subtle">{screen?.title}</span>
         <button
           type="button"

@@ -1,4 +1,20 @@
-import { argsFor, completeSeries, matchScore, seriesFragment, seriesName } from './command'
+import {
+  argsFor,
+  completeSeries,
+  matchScore,
+  namesFunction,
+  parseArgs,
+  retarget,
+  seriesFragment,
+  seriesName,
+} from './command'
+
+describe('parseArgs', () => {
+  it('upper-cases and splits on whitespace, keeping derived series whole', () => {
+    expect(parseArgs(' aapl  msft/spy ')).toEqual(['AAPL', 'MSFT/SPY'])
+    expect(parseArgs('   ')).toEqual([])
+  })
+})
 
 describe('seriesFragment', () => {
   it('is the last token being typed', () => {
@@ -78,5 +94,31 @@ describe('argsFor', () => {
 
   it('returns no args when the item was picked by title', () => {
     expect(argsFor('MON', 'monitor')).toEqual([])
+  })
+})
+
+describe('retarget', () => {
+  it('replaces a graph’s securities', () => {
+    expect(retarget(['AAPL'], ['MSFT', 'SPY'], 'replace')).toEqual(['MSFT', 'SPY'])
+  })
+
+  it('adds to a list without duplicates', () => {
+    expect(retarget(['AAPL'], ['MSFT', 'AAPL', 'MSFT'], 'append')).toEqual(['AAPL', 'MSFT'])
+  })
+})
+
+describe('namesFunction', () => {
+  const screens = [
+    { mnemonic: 'G', title: 'Graph' },
+    { mnemonic: 'MON', title: 'Market monitor' },
+  ]
+
+  it('is true when a function is typed', () => {
+    expect(namesFunction(screens, 'aapl g')).toBe(true)
+    expect(namesFunction(screens, 'mo')).toBe(true)
+  })
+
+  it('is false for tickers alone', () => {
+    expect(namesFunction(screens, 'msft spy')).toBe(false)
   })
 })

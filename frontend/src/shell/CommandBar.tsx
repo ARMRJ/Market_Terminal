@@ -1,43 +1,43 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Command } from 'cmdk'
 import { useEffect, useState } from 'react'
-import { api, type SeriesInfo } from '@/api/client'
-import { listScreens } from '@/screens/registry'
-import { argsFor, completeSeries, matchScore, seriesFragment, seriesName } from './command'
+import type { SeriesInfo } from '@/api/client'
+import { getScreen, listScreens } from '@/screens/registry'
+import {
+  argsFor,
+  completeSeries,
+  matchScore,
+  namesFunction,
+  parseArgs,
+  retarget,
+  seriesFragment,
+  seriesName,
+} from './command'
 import { useCommandBar } from './commandBarStore'
-import { useTabs } from './tabsStore'
+import { type Panel, useTabs } from './tabsStore'
+import { useSeriesSearch } from './useSeriesSearch'
 
 /** Marks series items for the filter: the server already matched them. */
 const SERIES = '\u0000series'
 /** Below a function matched by mnemonic (≥ 0.8), above one matched only by title (0.3). */
 const SERIES_SCORE = 0.5
+/** Marks "show these tickers in an open panel" items. Below series, so Enter on a partly
+ * typed ticker completes it first; once complete, Enter sends it to the panel. */
+const PANEL = '\u0000panel'
+const PANEL_SCORE = 0.4
+const NO_PANELS: Panel[] = []
 
 const groupClass =
   '[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-2xs [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-fg-subtle'
 const itemClass =
   'flex cursor-default items-center gap-3 rounded-sm px-2 py-1.5 data-[selected=true]:bg-accent-muted'
 
-/** Known series matching the name being typed. */
-function useSeriesSearch(fragment: string, enabled: boolean) {
-  return useQuery({
-    queryKey: ['series-search', fragment],
-    queryFn: async ({ signal }) => {
-      const { data } = await api.GET('/api/series/search', {
-        params: { query: { q: fragment, limit: 8 } },
-        signal,
-      })
-      return data ?? []
-    },
-    enabled: enabled && fragment.length > 0,
-    placeholderData: keepPreviousData,
-    staleTime: 30_000,
-  })
-}
-
 /** Ctrl+K (or start typing anywhere): `[ARGS] FUNCTION`, e.g. `AAPL MSFT G`. */
 export function CommandBar() {
   const { open, initial, hide } = useCommandBar()
   const openPanel = useTabs((s) => s.openPanel)
+  const setPanelArgs = useTabs((s) => s.setPanelArgs)
+  const tab = useTabs((s) => s.tabs.find((t) => t.id === s.activeId))
+  const panels = tab?.panels ?? NO_PANELS
   const [search, setSearch] = useState('')
   const screens = listScreens()
   const fragment = seriesFragment(search)
@@ -48,6 +48,9 @@ export function CommandBar() {
   useEffect(() => {
     if (open) setSearch(initial)
   }, [open, initial])
+
+  const typed = parseArgs(search)
+  const targets = typed.length > 0 && !namesFunction(screens, search) ? panels : []
 
   const run = (mnemonic: string) => {
     openPanel(mnemonic, argsFor(mnemonic, search))
@@ -60,7 +63,11 @@ export function CommandBar() {
       onOpenChange={(next) => (next ? undefined : hide())}
       label="Command"
       filter={(value, query, keywords) =>
-        keywords?.[0] === SERIES ? SERIES_SCORE : matchScore(value, keywords?.[0] ?? '', query)
+        keywords?.[0] === SERIES
+          ? SERIES_SCORE
+          : keywords?.[0] === PANEL
+            ? PANEL_SCORE
+            : matchScore(value, keywords?.[0] ?? '', query)
       }
       // Anchored top left, just below the tab strip (h-9 in TitleBar), which stays visible.
       overlayClassName="fixed inset-x-0 bottom-0 top-9 bg-black/40"
@@ -113,6 +120,36 @@ export function CommandBar() {
                   <span className="truncate text-fg-muted">{s.title}</span>
                   <span className="num ml-auto shrink-0 text-2xs text-fg-subtle">
                     {[s.currency || s.unit, s.frequency].filter(Boolean).join(' · ')}
+                  </span>
+                </Command.Item>
+              )
+            })}
+          </Command.Group>
+        )}
+        {targets.length > 0 && (
+          <Command.Group heading="This tab" className={groupClass}>
+            {targets.map((p) => {
+              const mode = getScreen(p.mnemonic)?.argsMode ?? 'replace'
+              return (
+                <Command.Item
+                  key={p.id}
+                  value={`panel:${p.id}`}
+                  keywords={[PANEL]}
+                  onSelect={() => {
+                    setPanelArgs(p.id, retarget(p.args, typed, mode))
+                    hide()
+                  }}
+                  className={itemClass}
+                >
+                  <span className="num w-12 rounded-sm border border-border-strong bg-surface-2 px-1.5 py-0.5 text-center text-2xs text-accent">
+                    {p.mnemonic}
+                  </span>
+                  <span className="num truncate text-fg">
+                    {mode === 'append' ? 'Add ' : 'Show '}
+                    {typed.join(' ')}
+                  </span>
+                  <span className="num ml-auto truncate text-2xs text-fg-subtle">
+                    {mode === 'append' ? 'to' : 'instead of'} {p.args.join(' ') || 'nothing'}
                   </span>
                 </Command.Item>
               )

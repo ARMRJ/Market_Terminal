@@ -188,6 +188,8 @@ export function createTaChart(container: HTMLElement, theme: ChartTheme): TaChar
     setData(candles, info) {
       data = candles.map(toKLine)
       if (info.ticker !== ticker) {
+        // Drawings belong to the previous instrument's prices.
+        if (ticker !== null) chart.removeOverlay({ groupId: DRAWINGS })
         ticker = info.ticker
         // Loads the data through the loader.
         chart.setSymbol({

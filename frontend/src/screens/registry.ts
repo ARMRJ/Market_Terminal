@@ -19,6 +19,11 @@ export interface ScreenDef {
   title: string
   description: string
   component: ComponentType<ScreenProps>
+  /**
+   * What tickers typed alone in the command bar do to an open panel of this screen:
+   * replace its securities (G, GP; the default) or add to them (MON's list).
+   */
+  argsMode?: 'replace' | 'append'
 }
 
 const screens = new Map<string, ScreenDef>()
