@@ -17,3 +17,7 @@ Split charting by job, as Bloomberg separates G from GP:
 - Two chart libraries to keep themed consistently (both ~50 KB gzipped).
 - Indicators and drawing tools in G, if wanted, come from KLineChart in GP rather than being rebuilt.
 - KLineChart Pro is far less active than the core (checked 2026-11-19); evaluate it before relying on it.
+
+## Update (2026-12-22): GP without KLineChart Pro
+KLineChart Pro did not hold up: last release 0.1.1 (March 2023), built for KLineChart 9 (core is now 10.1), and it brings SolidJS into a React app. GP uses the KLineChart 10 core with our own React toolbar instead: candle styles, overlay indicators (MA, EMA, BOLL, SAR), pane indicators (VOL, MACD, RSI, KDJ, CCI, OBV) and the core's drawing tools (trend line, ray, extended line, horizontal line, price level, vertical line, parallel and price channels, Fibonacci, note, brush), with a magnet mode. All KLineChart code is in `frontend/src/charts/taChart.ts`. Drawings and indicator choices live in the panel for now and are saved with the tab in phase 5.
+

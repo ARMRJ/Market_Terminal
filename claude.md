@@ -1,6 +1,6 @@
 # Market Terminal
 
-Personal Bloomberg-style market data web app. Status: phase 4 in progress: MON built (GP next); live checks of 3a, 3b and MON pending on the user's machine. See Roadmap.
+Personal Bloomberg-style market data web app. Status: phase 4 (MON + GP) built; live checks of 3a, 3b and phase 4 pending on the user's machine. See Roadmap.
 
 ## Commands
 Run `make help`. Main ones: `make install`, `make dev` (browser at http://127.0.0.1:5173), `make desktop`, `make desktop-dev`, `make test`, `make lint`, `make format`, `make ingest`, `make gen-client`.
@@ -13,7 +13,7 @@ Run `make help`. Main ones: `make install`, `make dev` (browser at http://127.0.
 
 ## Stack (details and rationale in docs/adr/)
 - **Backend:** Python 3.12+, FastAPI, Pydantic v2, pydantic-settings (`MT_` env prefix), DuckDB behind `SeriesStore`, httpx, APScheduler 3 (in-process). Planned: Parquet, Polars. pytest + respx, ruff, pyright.
-- **Front end:** Vite, React 19, strict TypeScript, Tailwind v4 with shadcn/ui conventions (`components.json`, `cn()` in `src/lib/utils.ts`), cmdk command bar, dnd-kit tab strip, Zustand, TanStack Query, openapi-fetch with generated types, Lightweight Charts (G). Planned: AG Grid Community (MON), KLineChart (GP), ECharts only for non-time-series views, dockview. Biome, Vitest.
+- **Front end:** Vite, React 19, strict TypeScript, Tailwind v4 with shadcn/ui conventions (`components.json`, `cn()` in `src/lib/utils.ts`), cmdk command bar, dnd-kit tab strip, Zustand, TanStack Query, openapi-fetch with generated types, Lightweight Charts (G), AG Grid Community (MON), KLineChart (GP). Planned: ECharts only for non-time-series views, dockview. Biome, Vitest.
 - **Desktop:** pywebview, GTK backend, frameless window (`desktop/launcher.py`).
 
 ## Repo layout
@@ -77,8 +77,9 @@ Each screen opens inside the current tab as a panel; a tab can hold several pane
 - Chart settings (series list, range, mode, scale, style) are per panel; saved with the tab in phase 5 (component state for now).
 - Charting: TradingView Lightweight Charts (see docs/adr/0003). Built-in log, % and rebase-to-100 scales; panes for different units; max two visible y-axes per pane. Downsample long histories (LTTB) before plotting.
 
-### GP: price graph with technical analysis (planned, phase 4)
-- One instrument's candles with indicators and drawing tools (trend lines, horizontal levels, Fibonacci, notes): KLineChart, with KLineChart Pro's toolbar if it holds up.
+### GP: price graph with technical analysis
+- One instrument's candles with indicators and drawing tools (trend lines, horizontal levels, Fibonacci, notes): KLineChart 10 core with our own toolbar (Pro didn't hold up; docs/adr/0003). `AAPL GP`.
+- Built (4): candles/hollow/OHLC/line, overlay indicators MA EMA BOLL SAR, pane indicators VOL MACD RSI KDJ CCI OBV, drawing tools with magnet; right-click a drawing to delete it. Value series (e.g. USDCAD from the BoC) are drawn as a line without volume. Chart code only in `charts/taChart.ts`; data mapping in `screens/gp/candles.ts`.
 - Needs OHLC data, so it comes with the equity/crypto adapters. The Bank of Canada only publishes one daily value.
 
 ## Architecture principles
@@ -128,7 +129,7 @@ Each screen opens inside the current tab as a panel; a tab can hold several pane
 3. G complete.
    - 3a: yfinance adapter, OHLC bars, tickers on demand, candles, panes per unit, rebase/%/log, date ranges. **Built**; live check pending.
    - 3b: spreads/ratios, frequency alignment, series search, more macro adapters (BoC rates, StatCan, ECB). **Built**; live check pending (catalog codes for BoC/ECB/StatCan were entered from docs: run `make ingest` and look for failed runs).
-4. MON + GP: AG Grid watchlist on the yfinance data, polling, row click opens G. MON **built**; GP next.
+4. MON + GP: AG Grid watchlist on the yfinance data, polling, row click opens G. **Built**; live check pending.
 5. Workspaces: persist and restore tabs and panels through the backend (state already has a `version` field).
 6. Broker import: parser for the user's broker, idempotent import, positions and P&L.
 7. Packaging: PyInstaller build.
