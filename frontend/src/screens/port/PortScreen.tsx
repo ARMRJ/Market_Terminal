@@ -427,8 +427,10 @@ function GapNotice({ p }: { p: Portfolio }) {
     <div className="flex shrink-0 items-center gap-1.5 border-b border-border bg-surface-2 px-3 py-1 text-2xs text-warn">
       <AlertTriangle size={12} />
       The transaction history doesn't fully explain the holdings ({list} units). Positions use the
-      broker's holdings; income and realized P&L cover only the imported history. Import an older
-      transaction export to close the gap.
+      broker's holdings; income and realized P&L cover only the imported history.{' '}
+      {p.history_end && p.snapshot_date && p.history_end < p.snapshot_date
+        ? `Transactions end ${p.history_end} but holdings are from ${p.snapshot_date}: trades in between (e.g. today's) close the gap once a newer transaction export is imported.`
+        : 'Import an older transaction export to close the gap.'}
     </div>
   )
 }
