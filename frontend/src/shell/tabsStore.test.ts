@@ -1,4 +1,4 @@
-import { initialTabs, tabLabel, useTabs } from './tabsStore'
+import { initialTabs, shortArgs, tabLabel, useTabs } from './tabsStore'
 
 const state = () => useTabs.getState()
 const ids = () => state().tabs.map((t) => t.id)
@@ -120,5 +120,13 @@ describe('labels and panels', () => {
     expect(panels?.[0]?.args).toEqual(['AAPL', 'MSFT'])
     expect(panels?.[1]).toBe(g)
     expect(firstLabel()).toBe('AAPL MSFT MON · AAPL G')
+  })
+})
+
+describe('shortArgs', () => {
+  it('lists up to three securities, then counts the rest', () => {
+    expect(shortArgs([])).toBe('')
+    expect(shortArgs(['A', 'B', 'C'])).toBe('A B C')
+    expect(shortArgs(['A', 'B', 'C', 'D', 'E'])).toBe('A B C +2')
   })
 })

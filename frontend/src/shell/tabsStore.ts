@@ -56,10 +56,18 @@ export function initialTabs(): TabsData {
   return { version: 1, tabs: [tab], activeId: tab.id }
 }
 
+/** A panel's securities for headers and tabs: the first few, then "+N" so long lists stay short. */
+export function shortArgs(args: readonly string[], max = 3): string {
+  if (args.length <= max) return args.join(' ')
+  return `${args.slice(0, max).join(' ')} +${args.length - max}`
+}
+
 export function tabLabel(tab: Tab): string {
   if (tab.customTitle) return tab.customTitle
   if (tab.panels.length === 0) return 'New tab'
-  return tab.panels.map((p) => [...p.args, p.mnemonic].join(' ')).join(' · ')
+  return tab.panels
+    .map((p) => [shortArgs(p.args), p.mnemonic].filter(Boolean).join(' '))
+    .join(' · ')
 }
 
 export const useTabs = create<TabsData & TabsActions>()((set, get) => ({

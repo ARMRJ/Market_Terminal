@@ -2,6 +2,7 @@ import { Pencil } from 'lucide-react'
 import { type KeyboardEvent, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { completeSeries, parseArgs, seriesFragment, seriesName } from './command'
+import { shortArgs } from './tabsStore'
 import { useSeriesSearch } from './useSeriesSearch'
 
 /**
@@ -68,11 +69,11 @@ export function SymbolEditor({
       <button
         type="button"
         onClick={start}
-        title="Change securities (click, type, Enter)"
+        title={`${args.length > 3 ? `${args.join(' ')}\n\n` : ''}Change securities (click, type, Enter)`}
         className="group flex min-w-0 items-center gap-1 rounded-sm px-1 hover:bg-surface-3"
       >
         <span className={cn('num truncate text-2xs', args.length ? 'text-fg' : 'text-fg-subtle')}>
-          {args.length ? args.join(' ') : 'Add security'}
+          {args.length ? shortArgs(args) : 'Add security'}
         </span>
         <Pencil size={10} className="shrink-0 text-fg-subtle opacity-0 group-hover:opacity-100" />
       </button>
