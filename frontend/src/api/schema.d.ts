@@ -229,6 +229,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/weather/places": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find Places
+         * @description Places by name, best match first: "Montreal", "London, Ontario".
+         */
+        get: operations["find_places_api_weather_places_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/weather": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Weather
+         * @description Current weather, 48 hours, 14 days and alerts at a point. In Canada, Environment
+         *     Canada's nearest site with Open-Meteo filling the gaps; elsewhere Open-Meteo alone.
+         */
+        get: operations["get_weather_api_weather_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/news": {
         parameters: {
             query?: never;
@@ -531,6 +572,34 @@ export interface components {
             /** Timezone */
             timezone: string | null;
         };
+        /** AlertInfo */
+        AlertInfo: {
+            /** Title */
+            title: string;
+            /** Kind */
+            kind: string;
+            /** Colour */
+            colour: string | null;
+            /** Area */
+            area: string | null;
+            /** Text */
+            text: string;
+            /** Issued */
+            issued: string | null;
+            /** Expires */
+            expires: string | null;
+        };
+        /** AlertsInfo */
+        AlertsInfo: {
+            /** Covered */
+            covered: boolean;
+            /** Alerts */
+            alerts: components["schemas"]["AlertInfo"][];
+            /** Fetched At */
+            fetched_at: string | null;
+            /** Error */
+            error: string | null;
+        };
         /** BarOut */
         BarOut: {
             /**
@@ -563,6 +632,74 @@ export interface components {
             last_trade: string | null;
             /** Incomplete */
             incomplete: boolean;
+        };
+        /** CurrentWeather */
+        CurrentWeather: {
+            /** Source */
+            source: string;
+            /** Filled */
+            filled: string[];
+            /**
+             * Time
+             * Format: date-time
+             */
+            time: string;
+            /** Condition */
+            condition: string | null;
+            /** Temperature */
+            temperature: number | null;
+            /** Feels Like */
+            feels_like: number | null;
+            /** Humidity */
+            humidity: number | null;
+            /** Dew Point */
+            dew_point: number | null;
+            /** Pressure */
+            pressure: number | null;
+            /** Visibility */
+            visibility: number | null;
+            /** Wind Speed */
+            wind_speed: number | null;
+            /** Wind Gust */
+            wind_gust: number | null;
+            /** Wind Direction */
+            wind_direction: number | null;
+            /** Uv */
+            uv: number | null;
+        };
+        /** DayWeather */
+        DayWeather: {
+            /** Source */
+            source: string;
+            /** Filled */
+            filled: string[];
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Condition */
+            condition: string | null;
+            /** Summary */
+            summary: string | null;
+            /** Night Summary */
+            night_summary: string | null;
+            /** High */
+            high: number | null;
+            /** Low */
+            low: number | null;
+            /** Precip Chance */
+            precip_chance: number | null;
+            /** Precip Mm */
+            precip_mm: number | null;
+            /** Wind Gust */
+            wind_gust: number | null;
+            /** Uv */
+            uv: number | null;
+            /** Sunrise */
+            sunrise: string | null;
+            /** Sunset */
+            sunset: string | null;
         };
         /** FeedOut */
         FeedOut: {
@@ -681,6 +818,36 @@ export interface components {
             /** Version */
             version: string;
         };
+        /** HourWeather */
+        HourWeather: {
+            /** Source */
+            source: string;
+            /** Filled */
+            filled: string[];
+            /**
+             * Time
+             * Format: date-time
+             */
+            time: string;
+            /** Condition */
+            condition: string | null;
+            /** Temperature */
+            temperature: number | null;
+            /** Feels Like */
+            feels_like: number | null;
+            /** Precip Chance */
+            precip_chance: number | null;
+            /** Precip Mm */
+            precip_mm: number | null;
+            /** Wind Speed */
+            wind_speed: number | null;
+            /** Wind Gust */
+            wind_gust: number | null;
+            /** Wind Direction */
+            wind_direction: number | null;
+            /** Uv */
+            uv: number | null;
+        };
         /** ImportFileOut */
         ImportFileOut: {
             /** Name */
@@ -773,6 +940,32 @@ export interface components {
             items: components["schemas"]["NewsItemOut"][];
             /** Feeds */
             feeds: components["schemas"]["FeedOut"][];
+        };
+        /** PlaceInfo */
+        PlaceInfo: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Region */
+            region: string | null;
+            /** Country */
+            country: string | null;
+            /** Country Code */
+            country_code: string;
+            /** Lat */
+            lat: number;
+            /** Lon */
+            lon: number;
+            /** Timezone */
+            timezone: string;
+        };
+        /** PlacesResponse */
+        PlacesResponse: {
+            /** Places */
+            places: components["schemas"]["PlaceInfo"][];
+            /** Error */
+            error: string | null;
         };
         /** Point */
         Point: {
@@ -1075,6 +1268,31 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** WeatherResponse */
+        WeatherResponse: {
+            current: components["schemas"]["CurrentWeather"] | null;
+            /** Hours */
+            hours: components["schemas"]["HourWeather"][];
+            /** Days */
+            days: components["schemas"]["DayWeather"][];
+            alerts: components["schemas"]["AlertsInfo"];
+            /** Official Source */
+            official_source: string;
+            /** Fallback Source */
+            fallback_source: string;
+            /** Site */
+            site: string | null;
+            /** Site Distance Km */
+            site_distance_km: number | null;
+            /** Issued */
+            issued: string | null;
+            /** Fetched At */
+            fetched_at: string | null;
+            /** Notes */
+            notes: string[];
+            /** Errors */
+            errors: string[];
         };
         /** Workspace */
         Workspace: {
@@ -1466,6 +1684,71 @@ export interface operations {
                 };
                 content: {
                     "image/png": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    find_places_api_weather_places_get: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlacesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_weather_api_weather_get: {
+        parameters: {
+            query: {
+                lat: number;
+                lon: number;
+                timezone: string;
+                country?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeatherResponse"];
                 };
             };
             /** @description Validation Error */

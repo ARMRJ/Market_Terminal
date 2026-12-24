@@ -1,0 +1,651 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "id": "qc-far",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -73.2,
+     45.9
+    ]
+   },
+   "properties": {
+    "name": {
+     "en": "Far",
+     "fr": "Far (fr)"
+    }
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "qc-76",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -73.74,
+     45.55
+    ]
+   },
+   "properties": {
+    "lastUpdated": "2026-12-24T17:01:15Z",
+    "identifier": "qc-76",
+    "name": {
+     "en": "Laval",
+     "fr": "Laval (fr)"
+    },
+    "currentConditions": {
+     "timestamp": {
+      "en": "2026-12-24T17:00:00Z",
+      "fr": "2026-12-24T17:00:00Z"
+     },
+     "condition": {
+      "en": "Light Rain",
+      "fr": "Light Rain (fr)"
+     },
+     "temperature": {
+      "value": {
+       "en": 14.6,
+       "fr": 14.6
+      },
+      "units": {
+       "en": "C",
+       "fr": "C"
+      }
+     },
+     "dewpoint": {
+      "value": {
+       "en": 12.6,
+       "fr": 12.6
+      },
+      "units": {
+       "en": "C",
+       "fr": "C"
+      }
+     },
+     "relativeHumidity": {
+      "value": {
+       "en": 88,
+       "fr": 88
+      },
+      "units": {
+       "en": "%",
+       "fr": "%"
+      }
+     },
+     "pressure": {
+      "value": {
+       "en": 100.1,
+       "fr": 100.1
+      },
+      "units": {
+       "en": "kPa",
+       "fr": "kPa"
+      },
+      "change": {
+       "en": 0.28
+      },
+      "tendency": {
+       "en": "falling",
+       "fr": "falling (fr)"
+      }
+     },
+     "wind": {
+      "speed": {
+       "value": {
+        "en": 49,
+        "fr": 49
+       },
+       "units": {
+        "en": "km/h",
+        "fr": "km/h"
+       }
+      },
+      "gust": {
+       "value": {
+        "en": 67,
+        "fr": 67
+       },
+       "units": {
+        "en": "km/h",
+        "fr": "km/h"
+       }
+      },
+      "direction": {
+       "value": {
+        "en": "SSE",
+        "fr": "SSE"
+       }
+      },
+      "bearing": {
+       "value": {
+        "en": 158.0,
+        "fr": 158.0
+       },
+       "units": {
+        "en": "degrees",
+        "fr": "degrees"
+       }
+      }
+     }
+    },
+    "forecastGroup": {
+     "timestamp": {
+      "en": "2026-12-24T16:30:00Z",
+      "fr": "2026-12-24T16:30:00Z"
+     },
+     "forecasts": [
+      {
+       "period": {
+        "textForecastName": {
+         "en": "Thursday",
+         "fr": "Thursday (fr)"
+        },
+        "value": {
+         "en": "Thursday",
+         "fr": "Thursday (fr)"
+        }
+       },
+       "textSummary": {
+        "en": "Rain. High 16.",
+        "fr": "Rain. High 16. (fr)"
+       },
+       "abbreviatedForecast": {
+        "textSummary": {
+         "en": "Rain",
+         "fr": "Rain (fr)"
+        },
+        "icon": {
+         "value": 12,
+         "format": "gif"
+        }
+       },
+       "temperatures": {
+        "textSummary": {
+         "en": "x",
+         "fr": "x (fr)"
+        },
+        "temperature": [
+         {
+          "class": {
+           "en": "high",
+           "fr": "high (fr)"
+          },
+          "value": {
+           "en": 16,
+           "fr": 16
+          },
+          "units": {
+           "en": "C",
+           "fr": "C"
+          }
+         }
+        ]
+       },
+       "winds": {
+        "periods": [
+         {
+          "speed": {
+           "value": {
+            "en": 20,
+            "fr": 20
+           },
+           "units": {
+            "en": "km/h",
+            "fr": "km/h"
+           }
+          },
+          "gust": {
+           "value": {
+            "en": 60,
+            "fr": 60
+           },
+           "units": {
+            "en": "km/h",
+            "fr": "km/h"
+           }
+          },
+          "direction": {
+           "en": "SW",
+           "fr": "SW (fr)"
+          },
+          "bearing": {
+           "value": {
+            "en": 22,
+            "fr": 22
+           },
+           "units": {
+            "en": "degrees",
+            "fr": "degrees"
+           }
+          }
+         },
+         {
+          "speed": {
+           "value": {
+            "en": 20,
+            "fr": 20
+           },
+           "units": {
+            "en": "km/h",
+            "fr": "km/h"
+           }
+          },
+          "gust": {
+           "value": {
+            "en": 70,
+            "fr": 70
+           },
+           "units": {
+            "en": "km/h",
+            "fr": "km/h"
+           }
+          },
+          "direction": {
+           "en": "SW",
+           "fr": "SW (fr)"
+          },
+          "bearing": {
+           "value": {
+            "en": 22,
+            "fr": 22
+           },
+           "units": {
+            "en": "degrees",
+            "fr": "degrees"
+           }
+          }
+         }
+        ]
+       }
+      },
+      {
+       "period": {
+        "textForecastName": {
+         "en": "Thursday night",
+         "fr": "Thursday night (fr)"
+        },
+        "value": {
+         "en": "Thursday night",
+         "fr": "Thursday night (fr)"
+        }
+       },
+       "textSummary": {
+        "en": "Rain or snow. Low -1.",
+        "fr": "Rain or snow. Low -1. (fr)"
+       },
+       "abbreviatedForecast": {
+        "textSummary": {
+         "en": "Rain or snow",
+         "fr": "Rain or snow (fr)"
+        },
+        "icon": {
+         "value": 12,
+         "format": "gif"
+        }
+       },
+       "temperatures": {
+        "textSummary": {
+         "en": "x",
+         "fr": "x (fr)"
+        },
+        "temperature": [
+         {
+          "class": {
+           "en": "low",
+           "fr": "low (fr)"
+          },
+          "value": {
+           "en": -1,
+           "fr": -1
+          },
+          "units": {
+           "en": "C",
+           "fr": "C"
+          }
+         }
+        ]
+       },
+       "winds": {
+        "periods": []
+       }
+      },
+      {
+       "period": {
+        "textForecastName": {
+         "en": "Friday",
+         "fr": "Friday (fr)"
+        },
+        "value": {
+         "en": "Friday",
+         "fr": "Friday (fr)"
+        }
+       },
+       "textSummary": {
+        "en": "Sunny. High -1.",
+        "fr": "Sunny. High -1. (fr)"
+       },
+       "abbreviatedForecast": {
+        "textSummary": {
+         "en": "Sunny",
+         "fr": "Sunny (fr)"
+        },
+        "icon": {
+         "value": 12,
+         "format": "gif"
+        }
+       },
+       "temperatures": {
+        "textSummary": {
+         "en": "x",
+         "fr": "x (fr)"
+        },
+        "temperature": [
+         {
+          "class": {
+           "en": "high",
+           "fr": "high (fr)"
+          },
+          "value": {
+           "en": -1,
+           "fr": -1
+          },
+          "units": {
+           "en": "C",
+           "fr": "C"
+          }
+         }
+        ]
+       },
+       "winds": {
+        "periods": [
+         {
+          "speed": {
+           "value": {
+            "en": 20,
+            "fr": 20
+           },
+           "units": {
+            "en": "km/h",
+            "fr": "km/h"
+           }
+          },
+          "gust": {
+           "value": {
+            "en": 40,
+            "fr": 40
+           },
+           "units": {
+            "en": "km/h",
+            "fr": "km/h"
+           }
+          },
+          "direction": {
+           "en": "SW",
+           "fr": "SW (fr)"
+          },
+          "bearing": {
+           "value": {
+            "en": 22,
+            "fr": 22
+           },
+           "units": {
+            "en": "degrees",
+            "fr": "degrees"
+           }
+          }
+         }
+        ]
+       },
+       "uv": {
+        "category": {
+         "en": "low",
+         "fr": "low (fr)"
+        },
+        "index": {
+         "en": "1",
+         "fr": "1"
+        }
+       },
+       "windChill": {
+        "calculated": {
+         "en": "-9",
+         "fr": "-9"
+        }
+       }
+      },
+      {
+       "period": {
+        "textForecastName": {
+         "en": "Friday night",
+         "fr": "Friday night (fr)"
+        },
+        "value": {
+         "en": "Friday night",
+         "fr": "Friday night (fr)"
+        }
+       },
+       "textSummary": {
+        "en": "Clear. Low -12.",
+        "fr": "Clear. Low -12. (fr)"
+       },
+       "abbreviatedForecast": {
+        "textSummary": {
+         "en": "Clear",
+         "fr": "Clear (fr)"
+        },
+        "icon": {
+         "value": 12,
+         "format": "gif"
+        }
+       },
+       "temperatures": {
+        "textSummary": {
+         "en": "x",
+         "fr": "x (fr)"
+        },
+        "temperature": [
+         {
+          "class": {
+           "en": "low",
+           "fr": "low (fr)"
+          },
+          "value": {
+           "en": -12,
+           "fr": -12
+          },
+          "units": {
+           "en": "C",
+           "fr": "C"
+          }
+         }
+        ]
+       },
+       "winds": {
+        "periods": []
+       }
+      },
+      {
+       "period": {
+        "textForecastName": {
+         "en": "Saturday",
+         "fr": "Saturday (fr)"
+        },
+        "value": {
+         "en": "Saturday",
+         "fr": "Saturday (fr)"
+        }
+       },
+       "textSummary": {
+        "en": "Cloudy. High -5.",
+        "fr": "Cloudy. High -5. (fr)"
+       },
+       "abbreviatedForecast": {
+        "textSummary": {
+         "en": "Cloudy",
+         "fr": "Cloudy (fr)"
+        },
+        "icon": {
+         "value": 12,
+         "format": "gif"
+        }
+       },
+       "temperatures": {
+        "textSummary": {
+         "en": "x",
+         "fr": "x (fr)"
+        },
+        "temperature": [
+         {
+          "class": {
+           "en": "high",
+           "fr": "high (fr)"
+          },
+          "value": {
+           "en": -5,
+           "fr": -5
+          },
+          "units": {
+           "en": "C",
+           "fr": "C"
+          }
+         }
+        ]
+       },
+       "winds": {
+        "periods": []
+       }
+      }
+     ]
+    },
+    "hourlyForecastGroup": {
+     "timestamp": {
+      "en": "2026-12-24T16:30:00Z"
+     },
+     "hourlyForecasts": [
+      {
+       "timestamp": "2026-12-24T18:00:00Z",
+       "condition": {
+        "en": "Rain",
+        "fr": "Rain (fr)"
+       },
+       "lop": {
+        "category": {
+         "en": "High",
+         "fr": "High (fr)"
+        },
+        "value": {
+         "en": 100,
+         "fr": 100
+        },
+        "units": {
+         "en": "%",
+         "fr": "%"
+        }
+       },
+       "temperature": {
+        "value": {
+         "en": 16,
+         "fr": 16
+        },
+        "units": {
+         "en": "C",
+         "fr": "C"
+        }
+       },
+       "wind": {
+        "speed": {
+         "value": {
+          "en": 40,
+          "fr": 40
+         },
+         "units": {
+          "en": "km/h",
+          "fr": "km/h"
+         }
+        },
+        "direction": {
+         "value": {
+          "en": "SE",
+          "fr": "SE"
+         },
+         "windDirFull": {
+          "en": "Southeast",
+          "fr": "Southeast (fr)"
+         }
+        },
+        "gust": {
+         "value": {
+          "en": 60,
+          "fr": 60
+         },
+         "units": {
+          "en": "km/h",
+          "fr": "km/h"
+         }
+        }
+       }
+      },
+      {
+       "timestamp": "2026-12-25T14:00:00Z",
+       "condition": {
+        "en": "A mix of sun and cloud",
+        "fr": "A mix of sun and cloud (fr)"
+       },
+       "lop": {
+        "value": {
+         "en": 0,
+         "fr": 0
+        },
+        "units": {
+         "en": "%",
+         "fr": "%"
+        }
+       },
+       "temperature": {
+        "value": {
+         "en": -1,
+         "fr": -1
+        },
+        "units": {
+         "en": "C",
+         "fr": "C"
+        }
+       },
+       "windChill": {
+        "value": {
+         "en": -7,
+         "fr": -7
+        }
+       },
+       "uv": {
+        "index": {
+         "value": {
+          "en": 1,
+          "fr": 1
+         }
+        }
+       },
+       "wind": {
+        "speed": {
+         "value": {
+          "en": "calm",
+          "fr": "calm"
+         }
+        },
+        "direction": {
+         "value": {
+          "en": "VR",
+          "fr": "VR"
+         }
+        }
+       }
+      }
+     ]
+    },
+    "warnings": []
+   }
+  }
+ ]
+}

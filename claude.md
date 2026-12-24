@@ -94,6 +94,11 @@ Each screen opens inside the current tab as a panel; a tab can hold several pane
 - Details card: route (departure and destination airports, progress, km to go) and takeoff/landing times from `GET /api/flights/route` (looked up on click, cached 10 min; unknown flights 30 min). AeroDataBox via RapidAPI gives scheduled, estimated and actual (runway) times, gates and aircraft model when a key is set (`MT_AERODATABOX_KEY`, or `AERODATABOX_API_KEY`/`AERODATABOX_KEY`/`RAPIDAPI_KEY`, in the environment or the repo-root `.env`); otherwise adsbdb gives the route only and arrival is estimated from distance left and ground speed. Times shown in each airport's local time. Logic in `screens/fly/route.ts`.
 - Search box in the strip: finds a flight in the loaded area, else with one worldwide request (4 credits), then selects it and flies the map there. A selected flight always shows, even if the filter would hide it.
 - Built: OpenSky Network through `/api/flights` (cached per 1° box, backs off on 429; optional OAuth client via `MT_OPENSKY_CLIENT_ID`/`MT_OPENSKY_CLIENT_SECRET`), MapLibre GL with the CARTO Dark Matter basemap, planes rotated to their track and coloured by altitude band, dead-reckoned between polls. Strip: count, as-of time, credits left and cost per request, altitude legend, poll 5s (with a client)/10s/30s/60s. Click a plane for details (altitude, speed, track, vertical rate, squawk with emergencies flagged, type). Map code only in `charts/flightMap.ts`; logic in `screens/fly/flights.ts`.
+- Radar (docs/adr/0007): Off / Rain / Snow in the strip, saved with the panel; ECCC's North American composite under the planes, newest image or the last hour played. Logic in `screens/fly/radar.ts`.
+
+### WX: weather
+- Built (docs/adr/0007): `MONTREAL WX`, `NEW YORK WX`: all arguments are one place name; if several match, a picker, and the choice is saved with the panel. Alerts, current conditions, 48 hours, 14 days, in the place's local time.
+- In Canada ECCC wins and Open-Meteo fills the gaps (dotted underline); elsewhere Open-Meteo alone. Rules in `backend/src/market_terminal/weather/merge.py`; caching in `weather/service.py`; `GET /api/weather`, `/api/weather/places`, `/api/weather/radar/...`. Front-end logic in `screens/wx/weather.ts`.
 
 ## Architecture principles
 - Ingest and serve are separate. Scheduled ingest jobs write to our own store; the API reads only from our store. No provider calls on user requests.
@@ -120,6 +125,7 @@ Each screen opens inside the current tab as a panel; a tab can hold several pane
 
 ## Data sources
 - Yahoo Finance via `yfinance` (adapters/yahoo.py): stocks, ETFs, indices, crypto, FX, as daily OHLC bars. Unofficial; personal use only. Candles use split-adjusted prices, comparisons use dividend-adjusted close (docs/adr/0004).
+- Weather: Environment Canada (MSC GeoMet, adapters/eccc.py) and Open-Meteo (adapters/open_meteo.py; free for non-commercial use only). `make check-weather` tests both live.
 - OpenBB Open Data Platform (`pip install openbb`, `openbb-api`) is an optional adapter for fast prototyping across many sources. It is not the foundation and must be removable without touching anything else. OpenBB Workspace (its UI) is not part of the open-source platform as far as we checked.
 - Official macro sources are called directly through their own adapters: Bank of Canada (Valet API), ECB (SDMX data API), Statistics Canada (Web Data Service).
 - Licensing: many free equity/crypto sources (e.g. yfinance) are scraped or not licensed for redistribution. Fine for personal use. If other people ever use the app, we need commercial licenses (e.g. Polygon, Databento, IEX).

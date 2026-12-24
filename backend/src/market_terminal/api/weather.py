@@ -1,4 +1,4 @@
-"""Weather: radar frames and tiles for FLY.
+"""Weather: places and forecasts for WX, radar frames and tiles for FLY.
 
 Not stored, like flights (docs/adr/0005, 0007): answers pass through short caches. Tiles are
 proxied so the page only ever talks to our API.
@@ -11,12 +11,16 @@ import threading
 import time
 from collections import OrderedDict
 from collections.abc import Callable
+from datetime import date, datetime
 from typing import Annotated
+from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from pydantic import BaseModel, ConfigDict
 
 from market_terminal.domain.weather import RadarKind, RadarSource
+from market_terminal.weather.merge import Sourced
+from market_terminal.weather.service import WeatherService
 
 router = APIRouter(prefix="/weather", tags=["weather"])
 log = logging.getLogger(__name__)
@@ -144,3 +148,174 @@ def get_radar_tile(
     if png is None:
         raise HTTPException(404, "No such radar tile")
     return _png(png)
+
+
+# -- places and forecasts (WX) -----------------------------------------------------------
+
+
+class _Attrs(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PlaceInfo(_Attrs):
+    id: int
+    name: str
+    region: str | None
+    country: str | None
+    country_code: str
+    lat: float
+    lon: float
+    timezone: str
+
+
+class PlacesResponse(BaseModel):
+    places: list[PlaceInfo]
+    error: str | None
+
+
+class _Row(BaseModel):
+    """Celsius, km/h, hPa, km, mm, per cent, degrees the wind blows from."""
+
+    #: Who supplied the row.
+    source: str
+    #: Fields that came from the fallback source instead, because `source` has none.
+    filled: list[str]
+
+
+class CurrentWeather(_Row):
+    time: datetime
+    condition: str | None
+    temperature: float | None
+    feels_like: float | None
+    humidity: float | None
+    dew_point: float | None
+    pressure: float | None
+    visibility: float | None
+    wind_speed: float | None
+    wind_gust: float | None
+    wind_direction: float | None
+    uv: float | None
+
+
+class HourWeather(_Row):
+    time: datetime
+    condition: str | None
+    temperature: float | None
+    feels_like: float | None
+    precip_chance: float | None
+    precip_mm: float | None
+    wind_speed: float | None
+    wind_gust: float | None
+    wind_direction: float | None
+    uv: float | None
+
+
+class DayWeather(_Row):
+    date: date
+    condition: str | None
+    summary: str | None
+    night_summary: str | None
+    high: float | None
+    low: float | None
+    precip_chance: float | None
+    precip_mm: float | None
+    wind_gust: float | None
+    uv: float | None
+    sunrise: datetime | None
+    sunset: datetime | None
+
+
+class AlertInfo(_Attrs):
+    title: str
+    kind: str
+    colour: str | None
+    area: str | None
+    text: str
+    issued: datetime | None
+    expires: datetime | None
+
+
+class AlertsInfo(BaseModel):
+    #: False where no alert source covers the country: no alerts listed doesn't mean none.
+    covered: bool
+    alerts: list[AlertInfo]
+    #: When they were last read. None if never.
+    fetched_at: datetime | None
+    #: Set when the latest attempt failed: the list may be out of date.
+    error: str | None
+
+
+class WeatherResponse(BaseModel):
+    current: CurrentWeather | None
+    hours: list[HourWeather]
+    days: list[DayWeather]
+    alerts: AlertsInfo
+    official_source: str
+    fallback_source: str
+    #: The official site used, and its distance from the place.
+    site: str | None
+    site_distance_km: float | None
+    #: When the official forecast was issued.
+    issued: datetime | None
+    #: When the oldest of the answers used was fetched.
+    fetched_at: datetime | None
+    #: Official data left out for being too old, and sources that couldn't be reached.
+    notes: list[str]
+    errors: list[str]
+
+
+def _row[M: _Row](model: type[M], item: Sourced) -> M:
+    return model(**vars(item.row), source=item.source, filled=item.filled)
+
+
+def get_weather_service(request: Request) -> WeatherService:
+    return request.app.state.weather
+
+
+WeatherDep = Annotated[WeatherService, Depends(get_weather_service)]
+
+
+@router.get("/places")
+def find_places(
+    service: WeatherDep, q: Annotated[str, Query(min_length=2, max_length=80)]
+) -> PlacesResponse:
+    """Places by name, best match first: "Montreal", "London, Ontario"."""
+    places, error = service.places(q)
+    return PlacesResponse(places=[PlaceInfo.model_validate(p) for p in places], error=error)
+
+
+@router.get("")
+def get_weather(
+    service: WeatherDep,
+    lat: Annotated[float, Query(ge=-90, le=90)],
+    lon: Annotated[float, Query(ge=-180, le=180)],
+    timezone: Annotated[str, Query(max_length=64)],
+    country: Annotated[str, Query(max_length=2)] = "",
+) -> WeatherResponse:
+    """Current weather, 48 hours, 14 days and alerts at a point. In Canada, Environment
+    Canada's nearest site with Open-Meteo filling the gaps; elsewhere Open-Meteo alone."""
+    try:
+        zone = ZoneInfo(timezone)
+    except (ValueError, OSError, KeyError) as e:
+        raise HTTPException(422, "Unknown time zone") from e
+    w = service.weather(lat, lon, country, zone)
+    m = w.merged
+    return WeatherResponse(
+        current=_row(CurrentWeather, m.current) if m.current else None,
+        hours=[_row(HourWeather, h) for h in m.hours],
+        days=[_row(DayWeather, d) for d in m.days],
+        alerts=AlertsInfo(
+            covered=w.alerts is not None,
+            alerts=[AlertInfo.model_validate(a) for a in w.alerts or []],
+            fetched_at=w.alerts_at,
+            error=w.alerts_error,
+        ),
+        official_source=service.official.source_label,
+        fallback_source=service.world.source_label,
+        site=w.official.site if w.official else None,
+        site_distance_km=w.official.distance_km if w.official else None,
+        issued=w.official.issued if w.official else None,
+        fetched_at=w.fetched_at,
+        notes=m.notes,
+        errors=w.errors,
+    )
