@@ -23,12 +23,31 @@
         }
       }
     },
+    "/api/database": {
+      "get": {
+        "summary": "Database Status",
+        "operationId": "database_status_api_database_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatabaseStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/series": {
       "get": {
         "tags": [
           "series"
         ],
         "summary": "List Series",
+        "description": "Every series in the database.",
         "operationId": "list_series_api_series_get",
         "responses": {
           "200": {
@@ -158,7 +177,7 @@
           "series"
         ],
         "summary": "Get Series",
-        "description": "Data for one series. `series_id` may be our id (EQ:AAPL) or its code (AAPL).",
+        "description": "Data for one series. `series_id` may be our id (EQ:AAPL) or its code (AAPL).\nReturns what is stored at once. If data may be missing, an update starts in the background\nand `series.updating` is true.",
         "operationId": "get_series_api_series__series_id__get",
         "parameters": [
           {
@@ -230,6 +249,46 @@
             }
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "series"
+        ],
+        "summary": "Remove Series",
+        "description": "Delete a series and all its data. Takes the full id only, so a short name can't\ndelete the wrong one.",
+        "operationId": "remove_series_api_series__series_id__delete",
+        "parameters": [
+          {
+            "name": "series_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Series Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Unknown series"
+          },
+          "409": {
+            "description": "Built-in series can't be removed"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/series/{series_id}/refresh": {
@@ -278,13 +337,59 @@
         }
       }
     },
+    "/api/series/{series_id}/usage": {
+      "get": {
+        "tags": [
+          "series"
+        ],
+        "summary": "Series Usage",
+        "description": "The watchlists and portfolio symbols that use a series.",
+        "operationId": "series_usage_api_series__series_id__usage_get",
+        "parameters": [
+          {
+            "name": "series_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Series Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeriesUsage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown series"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/quotes": {
       "get": {
         "tags": [
           "quotes"
         ],
         "summary": "Get Quotes",
-        "description": "One quote per requested id, in order. `ids` may be our ids (EQ:AAPL) or codes (AAPL).\nUnknown symbols come back with `id: null`; nothing is fetched from providers here.",
+        "description": "One quote per requested id, in order. `ids` may be our ids (EQ:AAPL) or codes (AAPL).\nUnknown symbols come back with `id: null`; this never waits for a provider.",
         "operationId": "get_quotes_api_quotes_get",
         "parameters": [
           {
@@ -1420,6 +1525,47 @@
           "incomplete"
         ],
         "title": "ClosedPosition"
+      },
+      "DatabaseStatus": {
+        "properties": {
+          "last_backup": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Backup"
+          },
+          "backup_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backup Error"
+          },
+          "duplicates": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Duplicates"
+          }
+        },
+        "type": "object",
+        "required": [
+          "last_backup",
+          "backup_error",
+          "duplicates"
+        ],
+        "title": "DatabaseStatus"
       },
       "FeedOut": {
         "properties": {
@@ -2777,13 +2923,37 @@
               }
             ],
             "title": "Bars"
+          },
+          "dividends": {
+            "items": {
+              "$ref": "#/components/schemas/Point"
+            },
+            "type": "array",
+            "title": "Dividends"
+          },
+          "capital_gains": {
+            "items": {
+              "$ref": "#/components/schemas/Point"
+            },
+            "type": "array",
+            "title": "Capital Gains"
+          },
+          "splits": {
+            "items": {
+              "$ref": "#/components/schemas/Point"
+            },
+            "type": "array",
+            "title": "Splits"
           }
         },
         "type": "object",
         "required": [
           "series",
           "points",
-          "bars"
+          "bars",
+          "dividends",
+          "capital_gains",
+          "splits"
         ],
         "title": "SeriesData"
       },
@@ -2816,6 +2986,21 @@
           "frequency": {
             "type": "string",
             "title": "Frequency"
+          },
+          "source_name": {
+            "type": "string",
+            "title": "Source Name"
+          },
+          "asset_class": {
+            "type": "string",
+            "title": "Asset Class"
+          },
+          "attributes": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Attributes"
           },
           "description": {
             "type": "string",
@@ -2873,6 +3058,14 @@
                 "type": "null"
               }
             ]
+          },
+          "updating": {
+            "type": "boolean",
+            "title": "Updating"
+          },
+          "built_in": {
+            "type": "boolean",
+            "title": "Built In"
           }
         },
         "type": "object",
@@ -2883,14 +3076,44 @@
           "unit",
           "currency",
           "frequency",
+          "source_name",
+          "asset_class",
+          "attributes",
           "description",
           "sources",
           "first_date",
           "last_date",
           "as_of",
-          "last_ingest"
+          "last_ingest",
+          "updating",
+          "built_in"
         ],
         "title": "SeriesInfo"
+      },
+      "SeriesUsage": {
+        "properties": {
+          "watchlists": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Watchlists"
+          },
+          "positions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Positions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "watchlists",
+          "positions"
+        ],
+        "title": "SeriesUsage",
+        "description": "Where a series is used. Those screens would add it back after it is removed."
       },
       "SymbolIn": {
         "properties": {

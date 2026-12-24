@@ -60,6 +60,28 @@ def test_refresh_reports_provider_errors(client: TestClient, fake_provider: Fake
     assert info["as_of"] is None
 
 
+def test_list_matches_the_single_series_details(client: TestClient) -> None:
+    client.post("/api/series/FX:USDCAD/refresh")
+    listed = {s["id"]: s for s in client.get("/api/series").json()}
+    single = client.get("/api/series/FX:USDCAD").json()["series"]
+    assert listed["FX:USDCAD"] == single
+    assert single["first_date"] == "2026-11-16" and single["last_ingest"]["rows"] == 3
+    assert single["source_name"] == "Bank of Canada" and single["asset_class"] == "FX"
+
+
+def test_built_in_series_cannot_be_removed(client: TestClient) -> None:
+    assert client.delete("/api/series/FX:USDCAD").status_code == 409
+    assert client.delete("/api/series/EQ:NOPE").status_code == 404
+
+
+def test_database_status(client: TestClient) -> None:
+    assert client.get("/api/database").json() == {
+        "last_backup": None,
+        "backup_error": None,
+        "duplicates": [],
+    }
+
+
 def test_search_matches_code_id_and_title(client: TestClient) -> None:
     def ids(q: str) -> list[str]:
         return [h["id"] for h in client.get("/api/series/search", params={"q": q}).json()]

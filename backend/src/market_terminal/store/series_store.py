@@ -11,7 +11,7 @@ import logging
 import threading
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from importlib import resources
 from pathlib import Path
@@ -53,6 +53,17 @@ class AmbiguousSymbolError(ValueError):
     def __init__(self, query: str, ids: list[str]) -> None:
         super().__init__(f"{query} matches several series: {', '.join(ids)}. Use the full id.")
         self.ids = ids
+
+
+@dataclass(frozen=True)
+class SeriesStatus:
+    """What is stored for a series and how its fetches went."""
+
+    first_date: date | None = None
+    last_date: date | None = None
+    sources: list[str] = field(default_factory=list)
+    last_ok: datetime | None = None
+    last_run: IngestRun | None = None
 
 
 #: Unique indexes on series_registry: name -> expression.
@@ -626,6 +637,52 @@ class SeriesStore(NewsQueries, WorkspaceQueries, PortfolioQueries):
                 [series_id, series_id],
             ).fetchall()
         return [r[0] for r in rows]
+
+    def overview(self, series_id: str | None = None) -> dict[str, SeriesStatus]:
+        """Dates, sources and last fetches of one series or of all, in a single query.
+        Series without data or fetches are left out."""
+        with self._lock:
+            rows = self._conn.execute(
+                """
+                WITH data AS (
+                    SELECT series_id, obs_date AS d, source FROM observations
+                    WHERE $id IS NULL OR series_id = $id
+                    UNION ALL
+                    SELECT series_id, bar_date, source FROM bars
+                    WHERE $id IS NULL OR series_id = $id
+                ),
+                dates AS (
+                    SELECT series_id, min(d) AS first, max(d) AS last,
+                           list_sort(list(DISTINCT source)) AS sources
+                    FROM data GROUP BY series_id
+                ),
+                runs AS (
+                    SELECT series_id, started_at, finished_at, status, rows, error,
+                           max(finished_at) FILTER (status = 'ok')
+                               OVER (PARTITION BY series_id) AS ok_at
+                    FROM ingest_runs
+                    WHERE $id IS NULL OR series_id = $id
+                    QUALIFY row_number()
+                        OVER (PARTITION BY series_id ORDER BY finished_at DESC) = 1
+                )
+                SELECT coalesce(dates.series_id, runs.series_id), first, last, sources, ok_at,
+                       started_at, finished_at, status, rows, error
+                FROM dates FULL JOIN runs ON dates.series_id = runs.series_id
+                """,
+                {"id": series_id},
+            ).fetchall()
+        return {
+            sid: SeriesStatus(
+                first_date=first,
+                last_date=last,
+                sources=sources or [],
+                last_ok=_from_db(ok_at) if ok_at else None,
+                last_run=IngestRun(sid, _from_db(started), _from_db(finished), status, n, error)
+                if finished
+                else None,
+            )
+            for sid, first, last, sources, ok_at, started, finished, status, n, error in rows
+        }
 
     # -- ingest runs --------------------------------------------------------------------
 

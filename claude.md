@@ -1,11 +1,11 @@
 # Market Terminal
 
-Personal Bloomberg-style market data web app. Status: phase 6 (broker import, PORT) built; live checks of 3a, 3b, 4, 5 and 6 pending on the user's machine. See Roadmap.
+Personal Bloomberg-style market data web app. Status: phase 6 (broker import, PORT) and the series database (DB) built; live checks of 3a, 3b, 4, 5, 6 and the series database pending on the user's machine. See Roadmap.
 
 ## Commands
 Run `make help`. Main ones: `make install`, `make dev` (browser at http://127.0.0.1:5173), `make desktop`, `make desktop-dev`, `make test`, `make lint`, `make format`, `make ingest`, `make gen-client`.
 - After changing an API endpoint or response model: `make gen-client` (regenerates `frontend/src/api/schema.d.ts`; never edit it by hand). openapi-typescript runs through `npx` with its own TypeScript 5 because the project uses TypeScript 7.
-- DuckDB allows one writing process: `make ingest`, `make dev` and `make desktop` can't hold `data/market.duckdb` at the same time. The app ingests on its own (startup catch-up + daily schedule) and G has a refresh button.
+- DuckDB allows one writing process: `make ingest`, `make dev` and `make desktop` can't hold `data/market.duckdb` at the same time. The app ingests on its own (startup catch-up, daily schedule, and when a screen opens a series that may be missing data) and G and DB have refresh buttons. `make ingest` skips up-to-date series; `SERIES=...` forces one.
 - The Claude Code sandbox can't reach provider APIs (bankofcanada.ca etc.). Test adapters with recorded fixtures; live fetches happen on the user's machine.
 - Backend venv: `backend/.venv`, created with `--system-site-packages` (pywebview needs system PyGObject). pip + `pyproject.toml`, not uv (uv isn't installed here).
 - Front end: npm (no pnpm). In the Claude Code sandbox, npm needs `npm_config_cache=$TMPDIR/npm-cache`.
@@ -19,12 +19,13 @@ Run `make help`. Main ones: `make install`, `make dev` (browser at http://127.0.
 ## Repo layout
 ```
 backend/src/market_terminal/   app.py (factory, lifespan, token middleware), config.py, catalog.py (known series)
-  domain/                      models (Observation, SeriesDef, IngestRun) and ports (SeriesProvider)
+  domain/                      models (Observation, SeriesDef, IngestRun), ports (SeriesProvider), adjust.py (our adjusted close),
+                               instruments.py (one class per asset type)
   adapters/                    one module per provider (boc.py, ecb.py, statcan.py, yahoo.py); default_providers()
-  store/                       SeriesStore (DuckDB) + numbered SQL migrations
-  ingest/                      IngestService, scheduler, `python -m market_terminal.ingest`
+  store/                       SeriesStore (DuckDB) + numbered SQL migrations, backup.py
+  services/                    SeriesLibrary: `get("AAPL")` returns a Stock, etc.
+  ingest/                      IngestService, freshness.py (is anything missing?), scheduler, `python -m market_terminal.ingest`
   api/                         routers (health, series incl. /series/search, quotes); response models are the API contract
-                               planned: services/ (P&L)
 backend/tests/                 offline: fixtures/ hold recorded provider responses; FakeProvider in conftest
 frontend/src/api/              generated schema.d.ts, typed client + QueryClient
 frontend/src/charts/           chart wrappers (library-specific code lives only here) + theme from tokens
@@ -85,6 +86,9 @@ Each screen opens inside the current tab as a panel; a tab can hold several pane
 ### PORT: portfolio
 - Built: broker holdings and P&L from imported CSV exports (docs/adr/0006). Summary strip (market value, day, unrealized, book, realized, income, fees, contributions), Positions / Closed / Transactions views, gap warnings where the history doesn't explain the holdings. "Import files" uploads CSVs; "Import folder" reads `imports/` (`MT_BROKER_IMPORT_DIR`). Click a position for G; double-click its Ticker to fix the pricing ticker (e.g. `ABC.NE`). Positions are priced from stored quotes (registered and kept fresh through `/api/quotes`), else the broker's snapshot price.
 
+### DB: series database
+- Built (docs/adr/0007): every stored series with its ID, class, source, units, frequency, dates, last update and error; filter box, "problems only", time of the last backup. Enter or double-click opens G; the row buttons fetch now or remove (Delete key) after a confirmation that names the watchlists and portfolio symbols using it. Catalog series can't be removed. Logic in `screens/db/database.ts`.
+
 ### NEWS: headlines
 - Built: a table of headlines (time, source, headline, summary) from the RSS/Atom feeds listed in `rss_urls.txt` (`MT_NEWS_FEEDS_FILE`; one URL per line, optional label after it, `#` comments; re-read on every fetch). `FED NEWS` or the search box filters (all words, case ignored; saved as the panel's args); a source dropdown filters further. Click/Enter opens the article in the system browser (bridge `open_url`, http(s) only).
 - Ingest/serve split as for series: `adapters/rss.py` (stdlib XML; drops non-http links, strips HTML), `ingest/news.py` fetches all feeds every `MT_NEWS_REFRESH_MINUTES` (default 10) and at startup, 8 at a time; `news_items` keyed on the article link so a story in two feeds is stored once; kept `MT_NEWS_RETENTION_DAYS` (30). Each feed's last fetch/error is in `news_feeds` and shown on the screen ("n failing"). `GET /api/news`, `POST /api/news/refresh`.
@@ -96,7 +100,7 @@ Each screen opens inside the current tab as a panel; a tab can hold several pane
 - Built: OpenSky Network through `/api/flights` (cached per 1° box, backs off on 429; optional OAuth client via `MT_OPENSKY_CLIENT_ID`/`MT_OPENSKY_CLIENT_SECRET`), MapLibre GL with the CARTO Dark Matter basemap, planes rotated to their track and coloured by altitude band, dead-reckoned between polls. Strip: count, as-of time, credits left and cost per request, altitude legend, poll 5s (with a client)/10s/30s/60s. Click a plane for details (altitude, speed, track, vertical rate, squawk with emergencies flagged, type). Map code only in `charts/flightMap.ts`; logic in `screens/fly/flights.ts`.
 
 ## Architecture principles
-- Ingest and serve are separate. Scheduled ingest jobs write to our own store; the API reads only from our store. No provider calls on user requests.
+- Ingest and serve are separate. Scheduled ingest jobs write to our own store; the API reads only from our store. Requests never wait for a provider, but opening a series may queue a background update (`series.updating`; docs/adr/0007). Adding a new ticker and the refresh button are the exceptions: they fetch before answering.
 - Our own schema and storage are the source of truth. Start with Parquet + DuckDB or Postgres (TimescaleDB if time-series load grows).
 - A data contract of our own (`get_quote`, `get_history`, `get_fundamentals`, `get_news`, `get_series`, `get_option_chain`) with our own field names. UI and API never see vendor field names.
 - One adapter per provider implements the contract. The provider used for each data type is chosen in config.
@@ -108,7 +112,10 @@ Each screen opens inside the current tab as a panel; a tab can hold several pane
 - Leave room for a streaming path later; do not build it yet.
 - Contract-first: the FastAPI OpenAPI schema is the source of truth; generate the TS client from it (openapi-typescript) once real endpoints exist. `frontend/src/shell/api.ts` is the stopgap.
 - Series ids (decided): our own, provider-independent, `CLASS:CODE`, e.g. `EQ:AAPL`, `CRYPTO:BTC-USD`, `MACRO:CA.CPI`, `RATE:CA.POLICY`, `FX:USDCAD`. The `series_registry` table maps each id to provider, provider code, unit and frequency; it is seeded from `backend/src/market_terminal/catalog.py` at startup. Adding a series = a `SeriesDef` in the catalog; swapping its provider = changing provider/provider_code there. The API also resolves the code part (`USDCAD`) and the provider's code (`FXUSDCAD`). A currency column comes with the FX-conversion work.
-- Ingest re-fetches a 7-day revision window on each run and upserts by (series, date), so re-running never duplicates. Provider failures are recorded in `ingest_runs` and surfaced in the API (`last_ingest`), never raised to the user as a crash.
+- One id = one series from one source, and one source series = one id, enforced by unique indexes. `add_series` never overwrites; changing a catalog entry's provider replaces its data on the next fetch.
+- Asset classes: `domain/instruments.py` has one class per id prefix; class-specific details (exchange, sector, tenor, country...) live in the registry's JSON `attributes`. A new type = a class there plus its prefix.
+- Ingest first decides whether anything can be missing (`ingest/freshness.py`), then fetches from the last stored date minus an overlap (values 7 days, bars 14 days, monthly and slower 3 years) and upserts by (series, date). Whole history again after a split, restated prices, a source change, or 90 days. Changed values are kept in `observation_revisions`.
+- Write rows to DuckDB as one list per column (`unnest`), never `executemany`: 11,000 bars took 43 s row by row and 0.14 s this way, all of it holding the store lock. Provider failures are recorded in `ingest_runs` and surfaced in the API (`last_ingest`), never raised to the user as a crash.
 - Local API security: bound to 127.0.0.1 only; every `/api` request needs the per-session token in header `X-MT-Token` (generated by the launcher, handed to the page via the JS bridge). Never weaken this; tests and `make dev` run with no token set.
 
 ## Broker import (PORT, built; docs/adr/0006)
@@ -119,7 +126,7 @@ Each screen opens inside the current tab as a panel; a tab can hold several pane
 - Trade data is private: local DuckDB only, never sent to external services, never committed (`data/`, `imports/`, `Sample_Docs/` are gitignored). Test fixtures are synthetic.
 
 ## Data sources
-- Yahoo Finance via `yfinance` (adapters/yahoo.py): stocks, ETFs, indices, crypto, FX, as daily OHLC bars. Unofficial; personal use only. Candles use split-adjusted prices, comparisons use dividend-adjusted close (docs/adr/0004).
+- Yahoo Finance via `yfinance` (adapters/yahoo.py): stocks, ETFs, indices, crypto, FX, as daily OHLC bars. Unofficial; personal use only. Candles use split-adjusted prices, comparisons use our own dividend-adjusted close, calculated from Yahoo's dividends (`domain/adjust.py`, docs/adr/0007).
 - OpenBB Open Data Platform (`pip install openbb`, `openbb-api`) is an optional adapter for fast prototyping across many sources. It is not the foundation and must be removable without touching anything else. OpenBB Workspace (its UI) is not part of the open-source platform as far as we checked.
 - Official macro sources are called directly through their own adapters: Bank of Canada (Valet API), ECB (SDMX data API), Statistics Canada (Web Data Service).
 - Licensing: many free equity/crypto sources (e.g. yfinance) are scraped or not licensed for redistribution. Fine for personal use. If other people ever use the app, we need commercial licenses (e.g. Polygon, Databento, IEX).
@@ -127,11 +134,11 @@ Each screen opens inside the current tab as a panel; a tab can hold several pane
 ## Data correctness and reliability (apply from the first adapter)
 - Every stored value carries its source and an as-of timestamp, and the UI shows them. Never show stale data silently.
 - Store timestamps in UTC, display local. Use exchange calendars (`exchange_calendars`) so market holidays aren't treated as missing data.
-- Macro data gets revised: keep release date separate from reference period; decide latest-only vs all vintages before the StatCan/ECB adapters.
+- Macro data gets revised: charts show the latest value and earlier ones are kept with the time we saw the change (not the official release date).
 - Corporate actions: decided for charts (split-adjusted candles, dividend-adjusted comparisons; docs/adr/0004). Still open for P&L: ticker changes, and how splits apply to imported trades.
 - One base currency (CAD) and one FX source for conversions.
 - Check free-source coverage of the actual symbols (TSX, options) before building screens on them.
-- Back up the database and imported broker files. Add a health screen showing each provider's last successful ingest and errors.
+- The database is backed up daily (7 kept) and before each migration (3 kept) in `data/backups/`, on the same disk; restore steps in docs/adr/0007. Imported broker files are archived in `data/imports/`.
 - Keyboard-first everywhere. Offer a colour-blind palette option (blue/orange) for up/down.
 
 ## Roadmap (each phase has a done-check)

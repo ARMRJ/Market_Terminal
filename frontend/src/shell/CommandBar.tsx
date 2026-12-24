@@ -119,7 +119,7 @@ export function CommandBar() {
                   <span className="num w-24 shrink-0 truncate text-fg">{name}</span>
                   <span className="truncate text-fg-muted">{s.title}</span>
                   <span className="num ml-auto shrink-0 text-2xs text-fg-subtle">
-                    {[s.currency || s.unit, s.frequency].filter(Boolean).join(' · ')}
+                    {[s.currency || s.unit, s.frequency, s.source_name].filter(Boolean).join(' · ')}
                   </span>
                 </Command.Item>
               )

@@ -13,6 +13,11 @@ const info = {
   last_date: null,
   as_of: null,
   last_ingest: null,
+  source_name: '',
+  asset_class: 'EQ',
+  attributes: {},
+  updating: false,
+  built_in: false,
 }
 
 describe('dayToMs', () => {
@@ -25,6 +30,9 @@ describe('toCandles', () => {
   it('uses OHLC and volume from bars', () => {
     const data: SeriesData = {
       series: { ...info, kind: 'bars' },
+      dividends: [],
+      capital_gains: [],
+      splits: [],
       points: [{ time: '2026-11-18', value: 232.7 }],
       bars: [
         {
@@ -53,6 +61,9 @@ describe('toCandles', () => {
   it('makes flat candles without volume from values', () => {
     const data: SeriesData = {
       series: { ...info, kind: 'values' },
+      dividends: [],
+      capital_gains: [],
+      splits: [],
       points: [{ time: '2026-11-18', value: 1.4326 }],
       bars: null,
     }

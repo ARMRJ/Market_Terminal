@@ -1,8 +1,8 @@
 import { useMutation, useQueries, useQueryClient } from '@tanstack/react-query'
 import { api, errorMessage, type SeriesData } from '@/api/client'
 
-/** Poll quickly while a series has no data yet (the startup ingest is probably running). */
-const EMPTY_POLL_MS = 3_000
+/** Poll quickly while the backend is fetching newer data, or a series has none yet. */
+const UPDATING_POLL_MS = 3_000
 const POLL_MS = 10 * 60_000
 
 export const seriesKey = (id: string) => ['series', id.toUpperCase()] as const
@@ -27,6 +27,11 @@ async function fetchSeries(id: string, signal: AbortSignal): Promise<SeriesData>
   return result.data
 }
 
+/** Opening a series shows what is stored; newer data may follow within seconds. */
+export function needsQuickPoll(data: SeriesData): boolean {
+  return data.series.updating || data.points.length === 0
+}
+
 export function useSeries(ids: string[]) {
   return useQueries({
     queries: ids.map((id) => ({
@@ -34,7 +39,7 @@ export function useSeries(ids: string[]) {
       queryFn: ({ signal }: { signal: AbortSignal }) => fetchSeries(id, signal),
       retry: false,
       refetchInterval: (query: { state: { data?: SeriesData } }) =>
-        query.state.data && query.state.data.points.length === 0 ? EMPTY_POLL_MS : POLL_MS,
+        query.state.data && needsQuickPoll(query.state.data) ? UPDATING_POLL_MS : POLL_MS,
     })),
   })
 }

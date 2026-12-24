@@ -1,6 +1,6 @@
 # 0004: Market data from yfinance, OHLC bars, tickers added on demand
 
-Status: accepted (2026-11-19)
+Status: accepted (2026-11-19). Amended by [0007](0007-series-store-read-through.md): the adjusted close is now our own calculation, and series are updated only when data may be missing.
 
 ## Context
 The user wants stocks, ETFs, indices and crypto with candlestick charts, for personal use, free. Until now every series had one value per date and came from a fixed catalog.

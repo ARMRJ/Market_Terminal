@@ -100,6 +100,13 @@ export function deriveSeries(op: Op, a: SeriesData, b: SeriesData): SeriesData {
       description:
         'Derived. Both inputs are aligned on the union of their dates; the last value is ' +
         'carried forward where only one published.',
+      source_name: [...new Set([a.series.source_name, b.series.source_name])]
+        .filter(Boolean)
+        .join(', '),
+      asset_class: 'DERIVED',
+      attributes: {},
+      built_in: false,
+      updating: a.series.updating || b.series.updating,
       sources: [...new Set([...a.series.sources, ...b.series.sources])],
       first_date: points[0]?.time ?? null,
       last_date: points.at(-1)?.time ?? null,
@@ -109,6 +116,9 @@ export function deriveSeries(op: Op, a: SeriesData, b: SeriesData): SeriesData {
     },
     points,
     bars: null,
+    dividends: [],
+    capital_gains: [],
+    splits: [],
   }
 }
 

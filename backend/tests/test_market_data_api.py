@@ -63,6 +63,31 @@ def test_bars_series_returns_candles_and_close_line(client: TestClient) -> None:
     }
 
 
+def test_dividends_and_details_are_returned(client: TestClient) -> None:
+    client.post("/api/series", json={"symbol": "AAPL"})
+    data = client.get("/api/series/AAPL").json()
+    assert data["dividends"] == [{"time": "2026-11-18", "value": 0.5}]
+    assert data["splits"] == [] and data["capital_gains"] == []
+    assert data["series"]["attributes"]["sector"] == "Technology"
+    earlier = client.get("/api/series/AAPL", params={"end": "2026-11-17"}).json()
+    assert earlier["dividends"] == []
+
+
+def test_usage_then_remove(client: TestClient) -> None:
+    client.post("/api/series", json={"symbol": "AAPL"})
+    client.put("/api/watchlists/Tech", json={"symbols": ["aapl", "USDCAD"]})
+    client.put(
+        "/api/portfolio/symbols/APPL", json={"quote_symbol": "AAPL", "price_currency": "USD"}
+    )
+    assert client.get("/api/series/EQ:AAPL/usage").json() == {
+        "watchlists": ["Tech"],
+        "positions": ["APPL"],
+    }
+    assert client.delete("/api/series/AAPL").status_code == 404  # full id only
+    assert client.delete("/api/series/EQ:AAPL").status_code == 204
+    assert client.get("/api/series/EQ:AAPL").status_code == 404
+
+
 def test_values_series_has_no_bars(client: TestClient) -> None:
     client.post("/api/series/FX:USDCAD/refresh")
     data = client.get("/api/series/FX:USDCAD").json()

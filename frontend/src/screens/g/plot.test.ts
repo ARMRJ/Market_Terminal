@@ -18,6 +18,11 @@ function info(id: string, currency: string, kind: 'values' | 'bars', unit = '') 
     last_date: null,
     as_of: null,
     last_ingest: null,
+    source_name: '',
+    asset_class: 'EQ',
+    attributes: {},
+    updating: false,
+    built_in: false,
   }
 }
 
@@ -29,6 +34,9 @@ function stock(id: string, currency = 'USD'): SeriesData {
   ]
   return {
     series: info(id, currency, 'bars'),
+    dividends: [],
+    capital_gains: [],
+    splits: [],
     points: rows.map(([time, close]) => ({ time, value: close })),
     bars: rows.map(([time, close, adj]) => ({
       time,
@@ -45,6 +53,9 @@ function stock(id: string, currency = 'USD'): SeriesData {
 function rate(id: string): SeriesData {
   return {
     series: info(id, '', 'values', 'Percent'),
+    dividends: [],
+    capital_gains: [],
+    splits: [],
     points: [
       { time: '2026-11-02', value: 2.25 },
       { time: '2026-11-18', value: 2.5 },

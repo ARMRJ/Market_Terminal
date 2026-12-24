@@ -8,10 +8,18 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 
+from market_terminal.catalog import CATALOG
 from market_terminal.domain.models import IngestRun, SeriesDef
 from market_terminal.domain.ports import UnsupportedSymbolError
 from market_terminal.ingest import IngestService
-from market_terminal.store import AmbiguousSymbolError, DuplicateSeriesError, SeriesStore
+from market_terminal.store import (
+    AmbiguousSymbolError,
+    DuplicateSeriesError,
+    SeriesStatus,
+    SeriesStore,
+)
+
+BUILT_IN = {s.series_id for s in CATALOG}
 
 router = APIRouter(prefix="/series", tags=["series"])
 log = logging.getLogger(__name__)
@@ -51,6 +59,16 @@ class SeriesInfo(BaseModel):
     last_ingest: IngestStatus | None
     #: An update is running: newer data may follow in a few seconds, so read again soon.
     updating: bool
+    #: Part of the built-in catalog, so it can't be removed.
+    built_in: bool
+
+
+class SeriesUsage(BaseModel):
+    """Where a series is used. Those screens would add it back after it is removed."""
+
+    watchlists: list[str]
+    #: Portfolio symbols priced by this series.
+    positions: list[str]
 
 
 class Point(BaseModel):
@@ -111,9 +129,7 @@ def _status(run: IngestRun | None) -> IngestStatus | None:
     )
 
 
-def _info(store: SeriesStore, s: SeriesDef, updating: bool = False) -> SeriesInfo:
-    ok = store.last_run(s.series_id, status="ok")
-    first, last = store.date_range(s.series_id)
+def _describe(s: SeriesDef, status: SeriesStatus, updating: bool = False) -> SeriesInfo:
     return SeriesInfo(
         id=s.series_id,
         title=s.title,
@@ -125,13 +141,19 @@ def _info(store: SeriesStore, s: SeriesDef, updating: bool = False) -> SeriesInf
         asset_class=s.asset_class,
         attributes=s.attributes,
         description=s.description,
-        sources=store.sources(s.series_id),
-        first_date=first,
-        last_date=last,
-        as_of=ok.finished_at if ok else None,
-        last_ingest=_status(store.last_run(s.series_id)),
+        sources=status.sources,
+        first_date=status.first_date,
+        last_date=status.last_date,
+        as_of=status.last_ok,
+        last_ingest=_status(status.last_run),
         updating=updating,
+        built_in=s.series_id in BUILT_IN,
     )
+
+
+def _info(store: SeriesStore, s: SeriesDef, updating: bool = False) -> SeriesInfo:
+    status = store.overview(s.series_id).get(s.series_id, SeriesStatus())
+    return _describe(s, status, updating)
 
 
 def _resolve(store: SeriesStore, series_id: str) -> SeriesDef:
@@ -148,8 +170,13 @@ def _resolve(store: SeriesStore, series_id: str) -> SeriesDef:
 
 
 @router.get("")
-def list_series(store: StoreDep) -> list[SeriesInfo]:
-    return [_info(store, s) for s in store.list_series()]
+def list_series(store: StoreDep, ingest: IngestDep) -> list[SeriesInfo]:
+    """Every series in the database."""
+    overview = store.overview()
+    return [
+        _describe(s, overview.get(s.series_id, SeriesStatus()), ingest.is_updating(s.series_id))
+        for s in store.list_series()
+    ]
 
 
 @router.get("/search")
@@ -243,3 +270,41 @@ def refresh_series(series_id: str, store: StoreDep, ingest: IngestDep) -> Series
     series = _resolve(store, series_id)
     ingest.ingest(series.series_id)
     return _info(store, series)
+
+
+@router.get("/{series_id}/usage", responses={404: {"description": "Unknown series"}})
+def series_usage(series_id: str, store: StoreDep) -> SeriesUsage:
+    """The watchlists and portfolio symbols that use a series."""
+    series = _resolve(store, series_id)
+
+    def uses(symbol: str) -> bool:
+        try:
+            return store.resolve(symbol) == series
+        except AmbiguousSymbolError:
+            return False
+
+    return SeriesUsage(
+        watchlists=[w.name for w in store.watchlists() if any(uses(s) for s in w.symbols)],
+        positions=sorted(
+            s.symbol for s in store.symbol_settings().values() if uses(s.quote_symbol)
+        ),
+    )
+
+
+@router.delete(
+    "/{series_id}",
+    status_code=204,
+    responses={
+        404: {"description": "Unknown series"},
+        409: {"description": "Built-in series can't be removed"},
+    },
+)
+def remove_series(series_id: str, store: StoreDep, ingest: IngestDep) -> None:
+    """Delete a series and all its data. Takes the full id only, so a short name can't
+    delete the wrong one."""
+    series = store.get_series(series_id)
+    if series is None:
+        raise HTTPException(404, f"Unknown series {series_id}")
+    if series.series_id in BUILT_IN:
+        raise HTTPException(409, f"{series.series_id} is built in and can't be removed")
+    ingest.remove(series.series_id)
