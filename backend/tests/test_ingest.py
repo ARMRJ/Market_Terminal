@@ -12,7 +12,7 @@ NOW = datetime(2026, 11, 19, 12, 0, tzinfo=UTC)
 
 def setup(provider: FakeProvider) -> tuple[SeriesStore, IngestService]:
     store = SeriesStore(":memory:")
-    store.upsert_series(SeriesDef("FX:USDCAD", "boc", "FXUSDCAD", "USD/CAD"))
+    store.add_series(SeriesDef("FX:USDCAD", "boc", "FXUSDCAD", "USD/CAD"))
     return store, IngestService(store, {"boc": provider}, clock=lambda: NOW)
 
 
@@ -73,8 +73,8 @@ def watched_setup(provider: FakeProvider) -> tuple[list[datetime], IngestService
     """A bar series (refreshed while watched) and a value series (left to the daily job)."""
     clock = [NOW]
     store = SeriesStore(":memory:")
-    store.upsert_series(SeriesDef("EQ:AAPL", "boc", "AAPL", "Apple", kind="bars"))
-    store.upsert_series(SeriesDef("FX:USDCAD", "boc", "FXUSDCAD", "USD/CAD"))
+    store.add_series(SeriesDef("EQ:AAPL", "boc", "AAPL", "Apple", kind="bars"))
+    store.add_series(SeriesDef("FX:USDCAD", "boc", "FXUSDCAD", "USD/CAD"))
     return clock, IngestService(store, {"boc": provider}, clock=lambda: clock[0])
 
 

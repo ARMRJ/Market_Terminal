@@ -8,9 +8,9 @@ from collections.abc import Callable, Iterable
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
-from market_terminal.domain.models import IngestRun, SeriesDef
+from market_terminal.domain.models import IngestRun, SeriesDef, parse_frequency
 from market_terminal.domain.ports import SeriesProvider, SymbolLookup
-from market_terminal.store import SeriesStore
+from market_terminal.store import DuplicateSeriesError, SeriesStore
 
 log = logging.getLogger(__name__)
 
@@ -70,24 +70,28 @@ class IngestService:
             return self._record(series_id, started, 0, f"no provider named {series.provider!r}")
 
         last = self._store.last_date(series_id)
-        start = last - REVISION_WINDOW if last else None
+        _, replaced = self._store.history_state(series_id)
+        start = last - REVISION_WINDOW if last and not replaced else None
         try:
             fetched = provider.fetch(series.provider_code, start)
         except Exception as exc:  # any provider failure is recorded, not fatal
             log.warning("ingest %s failed: %s", series_id, exc)
             return self._record(series_id, started, 0, f"{type(exc).__name__}: {exc}")
 
-        fetched_at = self._now()
-        rows = self._store.upsert_observations(
-            series_id, fetched.observations, provider.source_label, fetched_at
-        ) + self._store.upsert_bars(series_id, fetched.bars, provider.source_label, fetched_at)
-        # Keep provider metadata when it publishes some; our catalog title stays.
-        self._store.upsert_series(
+        if replaced and not (fetched.observations or fetched.bars):
+            # Keep the old source's data rather than replace it with nothing.
+            return self._record(series_id, started, 0, "the new source returned no data")
+        rows = self._store.save(
+            series_id, fetched, provider.source_label, self._now(), full=start is None
+        )
+        # Our own details win; the provider's only fill blanks.
+        self._store.update_series(
             replace(
                 series,
-                unit=fetched.unit or series.unit,
-                frequency=fetched.frequency or series.frequency,
-                description=fetched.description or series.description,
+                unit=series.unit or fetched.unit,
+                frequency=series.frequency or parse_frequency(fetched.frequency),
+                description=series.description or fetched.description,
+                source_name=provider.source_label,
             )
         )
         return self._record(series_id, started, rows, None)
@@ -96,7 +100,9 @@ class IngestService:
         """Find `symbol` in the registry, or register it from the first provider that knows
         it and ingest its history. None if no provider knows it.
 
-        Raises whatever the provider raises if it can't be reached (the caller reports it).
+        Raises AmbiguousSymbolError if a short name fits several series, DuplicateSeriesError
+        if its id belongs to a series from another source, and whatever the provider raises if
+        it can't be reached (the caller reports it).
         """
         existing = self._store.resolve(symbol)
         if existing is not None:
@@ -107,6 +113,9 @@ class IngestService:
             info = provider.lookup(symbol)
             if info is None:
                 continue
+            known = self._store.find_by_source(provider.name, info.symbol)
+            if known is not None:  # typed under another name the provider also accepts
+                return known
             series = SeriesDef(
                 series_id=info.series_id,
                 provider=provider.name,
@@ -117,8 +126,16 @@ class IngestService:
                 description=info.exchange,
                 kind="bars",
                 currency=info.currency,
+                source_name=provider.source_label,
             )
-            self._store.upsert_series(series)
+            try:
+                series = self._store.add_series(series)
+            except DuplicateSeriesError:
+                # Another panel may have added it while we were looking it up.
+                known = self._store.find_by_source(provider.name, info.symbol)
+                if known is None:
+                    raise
+                return known
             log.info("registered %s from %s", series.series_id, provider.name)
             self.ingest(series.series_id)
             return series

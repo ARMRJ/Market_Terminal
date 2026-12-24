@@ -2,17 +2,53 @@
 
 from dataclasses import dataclass, field
 from datetime import date, datetime
-from typing import Literal
+from typing import Literal, get_args
 
 #: "values": one number per date (rates, macro, FX fixings).
 #: "bars": open/high/low/close/volume per date (stocks, ETFs, crypto, indices).
 SeriesKind = Literal["values", "bars"]
 
 
+Frequency = Literal["Daily", "Business daily", "Weekly", "Monthly", "Quarterly", "Annual"]
+FREQUENCIES: tuple[Frequency, ...] = get_args(Frequency)
+
+_FREQUENCY_WORDS: dict[str, Frequency] = {
+    "d": "Daily",
+    "b": "Business daily",
+    "business": "Business daily",
+    "weekday": "Business daily",
+    "w": "Weekly",
+    "m": "Monthly",
+    "q": "Quarterly",
+    "a": "Annual",
+    "annually": "Annual",
+    "yearly": "Annual",
+}
+
+
+def parse_frequency(raw: str) -> Frequency | Literal[""]:
+    """A provider's wording as one of our frequencies, or "" if we don't recognise it."""
+    word = raw.strip().lower().replace("_", " ").replace("-", " ")
+    for known in FREQUENCIES:
+        if word == known.lower():
+            return known
+    return _FREQUENCY_WORDS.get(word, "")
+
+
 @dataclass(frozen=True)
 class Observation:
     date: date
     value: float
+
+
+@dataclass(frozen=True)
+class Revision:
+    """A value the provider later changed. Times are when we saw it, not release dates."""
+
+    date: date
+    old_value: float
+    fetched_at: datetime  # UTC
+    replaced_at: datetime  # UTC
 
 
 @dataclass(frozen=True)
@@ -60,6 +96,12 @@ class SeriesDef:
     description: str = ""
     kind: SeriesKind = "values"
     currency: str = ""
+    source_name: str = ""  # who supplies it, for people, e.g. "Bank of Canada"
+
+    @property
+    def asset_class(self) -> str:
+        """The id's prefix, e.g. "EQ". Derived, so an id and its class can't disagree."""
+        return self.series_id.partition(":")[0]
 
 
 @dataclass(frozen=True)

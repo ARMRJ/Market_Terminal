@@ -10,7 +10,7 @@ from pydantic import BaseModel
 
 from market_terminal.api.series import IngestDep, StoreDep
 from market_terminal.domain.models import SeriesDef
-from market_terminal.store import SeriesStore
+from market_terminal.store import AmbiguousSymbolError, SeriesStore
 
 router = APIRouter(prefix="/quotes", tags=["quotes"])
 
@@ -48,7 +48,9 @@ def _is_percent(series: SeriesDef) -> bool:
     return series.unit.strip().lower() in {"percent", "%"}
 
 
-def quote_for(store: SeriesStore, symbol: str, series: SeriesDef | None) -> Quote:
+def quote_for(
+    store: SeriesStore, symbol: str, series: SeriesDef | None, error: str | None = None
+) -> Quote:
     if series is None:
         return Quote(
             symbol=symbol,
@@ -65,7 +67,7 @@ def quote_for(store: SeriesStore, symbol: str, series: SeriesDef | None) -> Quot
             prev_date=None,
             as_of=None,
             sources=[],
-            error=f"Unknown symbol {symbol}",
+            error=error or f"Unknown symbol {symbol}",
         )
     rows = store.latest(series.series_id, 2)
     last = rows[0] if rows else None
@@ -105,6 +107,13 @@ def get_quotes(
 ) -> list[Quote]:
     """One quote per requested id, in order. `ids` may be our ids (EQ:AAPL) or codes (AAPL).
     Unknown symbols come back with `id: null`; nothing is fetched from providers here."""
-    resolved = [(symbol, store.resolve(symbol)) for symbol in ids]
-    ingest.watch(s.series_id for _, s in resolved if s is not None)
-    return [quote_for(store, symbol, s) for symbol, s in resolved]
+    quotes: list[Quote] = []
+    for symbol in ids:
+        try:
+            series, error = store.resolve(symbol), None
+        except AmbiguousSymbolError as exc:
+            series, error = None, str(exc)
+        if series is not None:
+            ingest.watch([series.series_id])
+        quotes.append(quote_for(store, symbol, series, error))
+    return quotes

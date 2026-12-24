@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from market_terminal.adapters.yahoo import YahooFinance
 from market_terminal.app import create_app
 from market_terminal.config import Settings
-from market_terminal.domain.models import Observation
+from market_terminal.domain.models import FetchedSeries, Observation
 from tests.conftest import FakeProvider
 from tests.test_yahoo_adapter import FakeYahoo
 
@@ -123,9 +123,11 @@ def test_quotes_for_series_without_data(client: TestClient) -> None:
 def test_percent_series_have_no_percent_change(client: TestClient) -> None:
     store = client.app.state.store  # type: ignore[attr-defined]
     now = datetime.now(UTC)
-    store.upsert_observations(
+    store.save(
         "RATE:CA.POLICY",
-        [Observation(date(2026, 10, 1), 2.5), Observation(date(2026, 12, 1), 2.25)],
+        FetchedSeries(
+            observations=[Observation(date(2026, 10, 1), 2.5), Observation(date(2026, 12, 1), 2.25)]
+        ),
         "Bank of Canada",
         now,
     )

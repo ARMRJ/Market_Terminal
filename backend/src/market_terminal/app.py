@@ -45,9 +45,9 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         store = SeriesStore(settings.db_path)
-        for definition in CATALOG:
-            store.upsert_series(definition)
-        ingest = IngestService(store, providers if providers is not None else default_providers())
+        sources = providers if providers is not None else default_providers()
+        store.seed(CATALOG, {name: p.source_label for name, p in sources.items()})
+        ingest = IngestService(store, sources)
         app.state.store = store
         app.state.settings = settings
         app.state.ingest = ingest

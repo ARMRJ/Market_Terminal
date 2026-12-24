@@ -31,6 +31,7 @@ class SymbolLookup(Protocol):
     """A provider that can register arbitrary tickers on demand (e.g. yfinance)."""
 
     name: str
+    source_label: str
 
     def lookup(self, symbol: str) -> SymbolInfo | None:
         """Details for `symbol`, or None if the provider doesn't know it."""

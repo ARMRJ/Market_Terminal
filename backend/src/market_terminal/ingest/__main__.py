@@ -20,9 +20,9 @@ def main(argv: list[str]) -> int:
     except StoreLockedError as exc:
         print(exc, file=sys.stderr)
         return 1
-    for series in CATALOG:
-        store.upsert_series(series)
-    service = IngestService(store, default_providers())
+    providers = default_providers()
+    store.seed(CATALOG, {name: p.source_label for name, p in providers.items()})
+    service = IngestService(store, providers)
     runs = [service.ingest(sid) for sid in argv] if argv else service.ingest_all()
     for run in runs:
         detail = f"{run.rows} rows" if run.status == "ok" else run.error

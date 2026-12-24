@@ -12,7 +12,7 @@ from pathlib import Path
 from market_terminal.portfolio.csv_export import ExportFormatError, parse_export
 from market_terminal.portfolio.ledger import EPS, Gap, Ledger, SymbolBook, build_ledger
 from market_terminal.portfolio.models import Holding, ParsedExport
-from market_terminal.store import SeriesStore
+from market_terminal.store import AmbiguousSymbolError, SeriesStore
 from market_terminal.store.portfolio_store import ImportFile
 
 log = logging.getLogger(__name__)
@@ -184,7 +184,10 @@ class Valuation:
 
 
 def _latest(store: SeriesStore, query: str, n: int = 2) -> tuple[list[tuple[date, float]], str]:
-    series = store.resolve(query)
+    try:
+        series = store.resolve(query)
+    except AmbiguousSymbolError:
+        return [], ""  # shown as unpriced; the user can set the full id as the ticker
     if series is None:
         return [], ""
     return [(d, v) for d, v, _ in store.latest(series.series_id, n)], series.currency

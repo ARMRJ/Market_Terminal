@@ -6,25 +6,64 @@ contained here. All timestamps are UTC; DuckDB stores them without a zone.
 
 from __future__ import annotations
 
+import logging
 import threading
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from importlib import resources
 from pathlib import Path
 
 import duckdb
 
-from market_terminal.domain.models import Bar, IngestRun, Observation, SeriesDef
+from market_terminal.domain.models import (
+    Bar,
+    FetchedSeries,
+    IngestRun,
+    Observation,
+    Revision,
+    SeriesDef,
+)
 from market_terminal.store.backup import backup_before_migration
 from market_terminal.store.news_store import NewsQueries
 from market_terminal.store.portfolio_store import PortfolioQueries
 from market_terminal.store.workspace_store import WorkspaceQueries
+
+log = logging.getLogger(__name__)
 
 MIGRATIONS_PACKAGE = "market_terminal.store.migrations"
 
 
 class StoreLockedError(RuntimeError):
     """Another process (usually the running app) has the database open for writing."""
+
+
+class DuplicateSeriesError(ValueError):
+    """The id, or the source's own series, is already registered."""
+
+
+class AmbiguousSymbolError(ValueError):
+    """A short name matches several series."""
+
+    def __init__(self, query: str, ids: list[str]) -> None:
+        super().__init__(f"{query} matches several series: {', '.join(ids)}. Use the full id.")
+        self.ids = ids
+
+
+#: Unique indexes on series_registry: name -> expression.
+UNIQUE_INDEXES = {
+    "series_id_any_case": "upper(series_id)",
+    "series_source": "provider, provider_code",
+}
+
+#: Tables holding a series' data, keyed by series_id.
+DATA_TABLES = ("observations", "observation_revisions", "bars")
+
+_COLUMNS = (
+    "series_id, provider, provider_code, title, unit, frequency, description, kind, currency, "
+    "source_name"
+)
 
 
 def _migrations() -> list[tuple[int, str]]:
@@ -54,6 +93,8 @@ class SeriesStore(NewsQueries, WorkspaceQueries, PortfolioQueries):
             backup_before_migration(path, path.parent / "backups")
             self._conn = self._connect(path)
         self._migrate()
+        #: Registered series that share an id or a source, one message each. Normally empty.
+        self.duplicates = self._ensure_unique()
 
     @staticmethod
     def _connect(path: Path | str) -> duckdb.DuckDBPyConnection:
@@ -94,6 +135,42 @@ class SeriesStore(NewsQueries, WorkspaceQueries, PortfolioQueries):
                 self._conn.execute("INSERT INTO schema_version VALUES (?)", [version])
                 self._conn.execute("COMMIT")
 
+    def _ensure_unique(self) -> list[str]:
+        """Create the unique indexes. Duplicates from before they existed are reported, not
+        merged (saved workspaces may use either id), and leave that index out until fixed."""
+        problems: list[str] = []
+        with self._lock:
+            existing = {
+                r[0]
+                for r in self._conn.execute("SELECT index_name FROM duckdb_indexes()").fetchall()
+            }
+            for name, columns in UNIQUE_INDEXES.items():
+                if name in existing:
+                    continue
+                rows = self._conn.execute(
+                    f"SELECT list(series_id ORDER BY series_id) FROM series_registry "
+                    f"GROUP BY {columns} HAVING count(*) > 1"
+                ).fetchall()
+                if rows:
+                    problems += [f"same series under several ids: {', '.join(r[0])}" for r in rows]
+                    continue
+                self._conn.execute(f"CREATE UNIQUE INDEX {name} ON series_registry ({columns})")
+        for problem in problems:
+            log.warning("series registry: %s", problem)
+        return problems
+
+    @contextmanager
+    def _transaction(self) -> Iterator[None]:
+        """Hold the lock and commit everything inside, or nothing."""
+        with self._lock:
+            self._conn.execute("BEGIN")
+            try:
+                yield
+                self._conn.execute("COMMIT")
+            except BaseException:
+                self._conn.execute("ROLLBACK")
+                raise
+
     def backup_to(self, target: Path) -> None:
         """Write a complete copy of the database to `target`, which must not exist.
 
@@ -112,20 +189,23 @@ class SeriesStore(NewsQueries, WorkspaceQueries, PortfolioQueries):
 
     # -- registry -----------------------------------------------------------------------
 
-    def upsert_series(self, series: SeriesDef) -> None:
-        with self._lock:
+    def add_series(self, series: SeriesDef) -> SeriesDef:
+        """Register a new series; ids are stored in upper case. Raises DuplicateSeriesError
+        if the id is taken or this source series is already registered."""
+        series = replace(series, series_id=series.series_id.strip().upper())
+        with self._transaction():
+            clash = self._conn.execute(
+                "SELECT series_id FROM series_registry "
+                "WHERE upper(series_id) = ? OR (provider = ? AND provider_code = ?)",
+                [series.series_id, series.provider, series.provider_code],
+            ).fetchone()
+            if clash:
+                raise DuplicateSeriesError(
+                    f"cannot add {series.series_id} ({series.provider} {series.provider_code}): "
+                    f"already registered as {clash[0]}"
+                )
             self._conn.execute(
-                """
-                INSERT INTO series_registry
-                    (series_id, provider, provider_code, title, unit, frequency, description,
-                     kind, currency)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT (series_id) DO UPDATE SET
-                    provider = excluded.provider, provider_code = excluded.provider_code,
-                    title = excluded.title, unit = excluded.unit,
-                    frequency = excluded.frequency, description = excluded.description,
-                    kind = excluded.kind, currency = excluded.currency
-                """,
+                f"INSERT INTO series_registry ({_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [
                     series.series_id,
                     series.provider,
@@ -136,14 +216,97 @@ class SeriesStore(NewsQueries, WorkspaceQueries, PortfolioQueries):
                     series.description,
                     series.kind,
                     series.currency,
+                    series.source_name,
                 ],
             )
+        return series
+
+    def update_series(self, series: SeriesDef) -> None:
+        """Update the details of a registered series. Never its id or source."""
+        with self._lock:
+            self._conn.execute(
+                """
+                UPDATE series_registry SET title = ?, unit = ?, frequency = ?, description = ?,
+                    currency = ?, source_name = ?
+                WHERE series_id = ?
+                """,
+                [
+                    series.title,
+                    series.unit,
+                    series.frequency,
+                    series.description,
+                    series.currency,
+                    series.source_name,
+                    series.series_id,
+                ],
+            )
+
+    def seed(self, catalog: Iterable[SeriesDef], source_names: dict[str, str]) -> None:
+        """Bring the registry in line with the catalog and the providers' names. A catalog
+        entry whose source changed keeps its id and its data until the next fetch replaces
+        them. An entry that clashes with another series is logged and skipped."""
+        for entry in catalog:
+            entry = replace(entry, source_name=source_names.get(entry.provider, ""))
+            stored = self.get_series(entry.series_id)
+            try:
+                if stored is None:
+                    self.add_series(entry)
+                    continue
+                if (stored.provider, stored.provider_code) != (entry.provider, entry.provider_code):
+                    self._switch_source(entry)
+                self.update_series(
+                    replace(entry, description=entry.description or stored.description)
+                )
+            except DuplicateSeriesError as exc:
+                log.warning("catalog: %s", exc)
+        with self._lock:
+            for provider, name in source_names.items():
+                self._conn.execute(
+                    "UPDATE series_registry SET source_name = ? "
+                    "WHERE provider = ? AND source_name IS DISTINCT FROM ?",
+                    [name, provider, name],
+                )
+
+    def _switch_source(self, entry: SeriesDef) -> None:
+        other = self.find_by_source(entry.provider, entry.provider_code)
+        if other is not None:
+            raise DuplicateSeriesError(
+                f"cannot switch {entry.series_id} to {entry.provider} {entry.provider_code}: "
+                f"already registered as {other.series_id}"
+            )
+        with self._lock:
+            self._conn.execute(
+                "UPDATE series_registry SET provider = ?, provider_code = ?, kind = ?, "
+                "replace_data = true WHERE series_id = ?",
+                [entry.provider, entry.provider_code, entry.kind, entry.series_id],
+            )
+
+    def find_by_source(self, provider: str, provider_code: str) -> SeriesDef | None:
+        return next(
+            (
+                s
+                for s in self.list_series()
+                if (s.provider, s.provider_code) == (provider, provider_code)
+            ),
+            None,
+        )
+
+    def history_state(self, series_id: str) -> tuple[datetime | None, bool]:
+        """When the full history was last downloaded, and whether the stored data comes from
+        a previous source and must be replaced."""
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT history_fetched_at, replace_data FROM series_registry WHERE series_id = ?",
+                [series_id],
+            ).fetchone()
+        if row is None:
+            return None, False
+        return (_from_db(row[0]) if row[0] else None), bool(row[1])
 
     def list_series(self) -> list[SeriesDef]:
         with self._lock:
             rows = self._conn.execute(
-                "SELECT series_id, provider, provider_code, title, unit, frequency, description, "
-                "kind, currency FROM series_registry ORDER BY series_id"
+                f"SELECT {_COLUMNS} FROM series_registry ORDER BY series_id"
             ).fetchall()
         return [SeriesDef(*row) for row in rows]
 
@@ -152,7 +315,8 @@ class SeriesStore(NewsQueries, WorkspaceQueries, PortfolioQueries):
 
     def resolve(self, query: str) -> SeriesDef | None:
         """Find a series by our id ("FX:USDCAD"), its code part ("USDCAD") or the provider's
-        code ("FXUSDCAD"), case-insensitively. None if missing or ambiguous."""
+        code ("FXUSDCAD"), case-insensitively. None if unknown; raises AmbiguousSymbolError
+        if a short name fits several."""
         q = query.strip().upper()
         series = self.list_series()
         for s in series:
@@ -163,7 +327,9 @@ class SeriesStore(NewsQueries, WorkspaceQueries, PortfolioQueries):
             for s in series
             if s.series_id.split(":", 1)[-1].upper() == q or s.provider_code.upper() == q
         ]
-        return matches[0] if len(matches) == 1 else None
+        if len(matches) > 1:
+            raise AmbiguousSymbolError(query.strip(), [s.series_id for s in matches])
+        return matches[0] if matches else None
 
     def search(self, query: str, limit: int = 20) -> list[SeriesDef]:
         """Series whose id, provider code or title match every word of `query`, best first:
@@ -189,30 +355,108 @@ class SeriesStore(NewsQueries, WorkspaceQueries, PortfolioQueries):
         scored.sort(key=lambda t: (t[0], t[1]))
         return [s for _, _, s in scored[:limit]]
 
-    # -- observations -------------------------------------------------------------------
+    # -- writing data -------------------------------------------------------------------
 
-    def upsert_observations(
+    def save(
         self,
         series_id: str,
-        observations: Iterable[Observation],
+        fetched: FetchedSeries,
         source: str,
         fetched_at: datetime,
+        *,
+        full: bool = False,
     ) -> int:
-        """Insert or replace values by date (providers revise data). Returns rows written."""
-        rows = [(series_id, o.date, o.value, source, _to_db(fetched_at)) for o in observations]
+        """Write fetched data in one transaction: new dates are added, changed values
+        replaced (and kept as revisions). Returns rows written. `full` says this is the whole
+        history; it also clears data left from a previous source. Raises KeyError if the
+        series isn't registered, so data never exists without a series."""
+        ts = _to_db(fetched_at)
+        with self._transaction():
+            row = self._conn.execute(
+                "SELECT replace_data FROM series_registry WHERE series_id = ?", [series_id]
+            ).fetchone()
+            if row is None:
+                raise KeyError(f"unknown series {series_id}")
+            if full:
+                if row[0]:
+                    self._delete_data(series_id)
+                self._conn.execute(
+                    "UPDATE series_registry SET history_fetched_at = ?, replace_data = false "
+                    "WHERE series_id = ?",
+                    [ts, series_id],
+                )
+            return self._write_observations(
+                series_id, fetched.observations, source, ts
+            ) + self._write_bars(series_id, fetched.bars, source, ts)
+
+    def _delete_data(self, series_id: str) -> None:
+        for table in DATA_TABLES:
+            self._conn.execute(f"DELETE FROM {table} WHERE series_id = ?", [series_id])
+
+    # Rows are passed as one list per column: DuckDB inserts those hundreds of times faster
+    # than executemany, and this runs while holding the lock that readers need.
+
+    def _write_observations(
+        self, series_id: str, observations: list[Observation], source: str, ts: datetime
+    ) -> int:
+        by_date = {o.date: o.value for o in observations}
+        if not by_date:
+            return 0
+        columns = [list(by_date), list(by_date.values())]
+        self._conn.execute(
+            """
+            INSERT INTO observation_revisions
+            SELECT o.series_id, o.obs_date, o.value, o.source, o.fetched_at, ?
+            FROM observations o
+            JOIN (SELECT unnest(?::DATE[]) AS d, unnest(?::DOUBLE[]) AS v) n ON o.obs_date = n.d
+            WHERE o.series_id = ? AND o.value <> n.v
+            """,
+            [ts, *columns, series_id],
+        )
+        self._conn.execute(
+            """
+            INSERT INTO observations
+            SELECT ?, unnest(?::DATE[]), unnest(?::DOUBLE[]), ?, ?::TIMESTAMP
+            ON CONFLICT (series_id, obs_date) DO UPDATE SET
+                value = excluded.value, source = excluded.source,
+                fetched_at = excluded.fetched_at
+            """,
+            [series_id, *columns, source, ts],
+        )
+        return len(by_date)
+
+    def _write_bars(self, series_id: str, bars: list[Bar], source: str, ts: datetime) -> int:
+        rows = list({b.date: b for b in bars}.values())
         if not rows:
             return 0
-        with self._lock:
-            self._conn.executemany(
-                """
-                INSERT INTO observations VALUES (?, ?, ?, ?, ?)
-                ON CONFLICT (series_id, obs_date) DO UPDATE SET
-                    value = excluded.value, source = excluded.source,
-                    fetched_at = excluded.fetched_at
-                """,
-                rows,
-            )
+        self._conn.execute(
+            """
+            INSERT INTO bars
+            SELECT ?, unnest(?::DATE[]), unnest(?::DOUBLE[]), unnest(?::DOUBLE[]),
+                   unnest(?::DOUBLE[]), unnest(?::DOUBLE[]), unnest(?::DOUBLE[]),
+                   unnest(?::DOUBLE[]), ?, ?::TIMESTAMP
+            ON CONFLICT (series_id, bar_date) DO UPDATE SET
+                open = excluded.open, high = excluded.high, low = excluded.low,
+                close = excluded.close, adj_close = excluded.adj_close,
+                volume = excluded.volume, source = excluded.source,
+                fetched_at = excluded.fetched_at
+            """,
+            [
+                series_id,
+                [b.date for b in rows],
+                [b.open for b in rows],
+                [b.high for b in rows],
+                [b.low for b in rows],
+                [b.close for b in rows],
+                [b.adj_close for b in rows],
+                [b.volume for b in rows],
+                source,
+                ts,
+            ],
+        )
         return len(rows)
+
+    # -- observations -------------------------------------------------------------------
 
     def observations(
         self, series_id: str, start: date | None = None, end: date | None = None
@@ -230,32 +474,17 @@ class SeriesStore(NewsQueries, WorkspaceQueries, PortfolioQueries):
             ).fetchall()
         return [Observation(date=d, value=v) for d, v in rows]
 
-    # -- bars -------------------------------------------------------------------------
-
-    def upsert_bars(
-        self, series_id: str, bars: Iterable[Bar], source: str, fetched_at: datetime
-    ) -> int:
-        """Insert or replace bars by date. Returns rows written."""
-        ts = _to_db(fetched_at)
-        rows = [
-            (series_id, b.date, b.open, b.high, b.low, b.close, b.adj_close, b.volume, source, ts)
-            for b in bars
-        ]
-        if not rows:
-            return 0
+    def revisions(self, series_id: str) -> list[Revision]:
+        """Values that were later changed by the provider, oldest date first."""
         with self._lock:
-            self._conn.executemany(
-                """
-                INSERT INTO bars VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT (series_id, bar_date) DO UPDATE SET
-                    open = excluded.open, high = excluded.high, low = excluded.low,
-                    close = excluded.close, adj_close = excluded.adj_close,
-                    volume = excluded.volume, source = excluded.source,
-                    fetched_at = excluded.fetched_at
-                """,
-                rows,
-            )
-        return len(rows)
+            rows = self._conn.execute(
+                "SELECT obs_date, old_value, fetched_at, replaced_at FROM observation_revisions "
+                "WHERE series_id = ? ORDER BY obs_date, replaced_at",
+                [series_id],
+            ).fetchall()
+        return [Revision(d, v, _from_db(f), _from_db(r)) for d, v, f, r in rows]
+
+    # -- bars -------------------------------------------------------------------------
 
     def bars(self, series_id: str, start: date | None = None, end: date | None = None) -> list[Bar]:
         with self._lock:

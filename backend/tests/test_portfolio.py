@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 from market_terminal.app import create_app
 from market_terminal.config import Settings
-from market_terminal.domain.models import Bar, Observation, SeriesDef
+from market_terminal.domain.models import Bar, FetchedSeries, Observation, SeriesDef
 from market_terminal.portfolio.csv_export import (
     ExportFormatError,
     account_and_date,
@@ -243,19 +243,22 @@ def test_portfolio_prefers_stored_quotes_and_fx(client: TestClient) -> None:
     _upload(client, HOLD_FILE)
     store = client.app.state.store  # type: ignore[attr-defined]
     now = datetime.now(UTC)
-    store.upsert_series(
+    store.add_series(
         SeriesDef("EQ:QQQX", "yfinance", "QQQX", "Quantum", kind="bars", currency="USD")
     )
-    store.upsert_bars(
+    store.save(
         "EQ:QQQX",
-        [
-            Bar(date(2027, 1, 4), 1, 1, 1, 100, 100),
-            Bar(date(2027, 1, 5), 1, 1, 1, 110, 110),
-        ],
+        FetchedSeries(
+            bars=[
+                Bar(date(2027, 1, 4), 1, 1, 1, 100, 100),
+                Bar(date(2027, 1, 5), 1, 1, 1, 110, 110),
+            ]
+        ),
         "test",
         now,
     )
-    store.upsert_observations("FX:USDCAD", [Observation(date(2027, 1, 5), 1.5)], "test", now)
+    fx = FetchedSeries(observations=[Observation(date(2027, 1, 5), 1.5)])
+    store.save("FX:USDCAD", fx, "test", now)
     positions = client.get("/api/portfolio").json()["positions"]
     qqqx = next(p for p in positions if p["symbol"] == "QQQX")
     assert qqqx["price_source"] == "quote" and qqqx["price"] == 110

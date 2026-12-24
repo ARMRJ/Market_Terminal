@@ -10,7 +10,7 @@ from pydantic import BaseModel
 
 from market_terminal.domain.models import IngestRun, SeriesDef
 from market_terminal.ingest import IngestService
-from market_terminal.store import SeriesStore
+from market_terminal.store import AmbiguousSymbolError, DuplicateSeriesError, SeriesStore
 
 router = APIRouter(prefix="/series", tags=["series"])
 log = logging.getLogger(__name__)
@@ -34,6 +34,8 @@ class SeriesInfo(BaseModel):
     unit: str
     currency: str
     frequency: str
+    #: Who supplies the series, e.g. "Bank of Canada". Known before the first fetch.
+    source_name: str
     description: str
     #: Who supplied the stored values, e.g. ["Bank of Canada"]. Empty until first ingest.
     sources: list[str]
@@ -107,6 +109,7 @@ def _info(store: SeriesStore, s: SeriesDef) -> SeriesInfo:
         unit=s.unit,
         currency=s.currency,
         frequency=s.frequency,
+        source_name=s.source_name,
         description=s.description,
         sources=store.sources(s.series_id),
         first_date=first,
@@ -117,7 +120,10 @@ def _info(store: SeriesStore, s: SeriesDef) -> SeriesInfo:
 
 
 def _resolve(store: SeriesStore, series_id: str) -> SeriesDef:
-    series = store.resolve(series_id)
+    try:
+        series = store.resolve(series_id)
+    except AmbiguousSymbolError as exc:
+        raise HTTPException(409, str(exc)) from exc
     if series is None:
         raise HTTPException(404, f"Unknown series {series_id}")
     return series
@@ -151,6 +157,8 @@ def add_series(body: AddSeries, ingest: IngestDep, store: StoreDep) -> SeriesInf
         raise HTTPException(422, "symbol is empty")
     try:
         series = ingest.register(symbol)
+    except (AmbiguousSymbolError, DuplicateSeriesError) as exc:
+        raise HTTPException(409, str(exc)) from exc
     except Exception as exc:
         log.warning("lookup of %s failed: %s", symbol, exc)
         raise HTTPException(502, f"Could not look up {symbol}: {exc}") from exc

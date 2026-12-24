@@ -69,7 +69,7 @@ def test_failed_copy_stops_the_migration(tmp_path: Path, monkeypatch: pytest.Mon
 
 def test_daily_backup_once_a_day_and_pruned(tmp_path: Path) -> None:
     store = SeriesStore(tmp_path / "market.duckdb")
-    store.upsert_series(USDCAD)
+    store.add_series(USDCAD)
     clock = [NOW]
     folder = tmp_path / "back'ups"  # quoting
     daily = DailyBackup(store, folder, lambda: clock[0])
