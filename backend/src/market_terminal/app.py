@@ -14,17 +14,21 @@ from market_terminal import __version__
 from market_terminal.adapters import default_providers
 from market_terminal.adapters.adsbdb import Adsbdb
 from market_terminal.adapters.aerodatabox import AeroDataBox
+from market_terminal.adapters.eccc import EnvironmentCanada
+from market_terminal.adapters.open_meteo import OpenMeteo
 from market_terminal.adapters.opensky import OpenSky
 from market_terminal.adapters.rss import RssFeeds
-from market_terminal.api import flights, health, news, portfolio, quotes, series, workspace
+from market_terminal.api import flights, health, news, portfolio, quotes, series, weather, workspace
 from market_terminal.catalog import CATALOG
 from market_terminal.config import Settings
 from market_terminal.domain.ports import FlightSource, NewsProvider, RouteSource, SeriesProvider
+from market_terminal.domain.weather import GlobalWeather, OfficialWeather, RadarSource
 from market_terminal.ingest import IngestService
 from market_terminal.ingest.news import NewsIngest, read_feeds_file
 from market_terminal.ingest.scheduler import schedule_backup, schedule_news, start_scheduler
 from market_terminal.store import SeriesStore
 from market_terminal.store.backup import DailyBackup
+from market_terminal.weather.service import WeatherService
 
 TOKEN_HEADER = "X-MT-Token"
 
@@ -37,9 +41,12 @@ def create_app(
     flight_source: FlightSource | None = None,
     route_sources: list[RouteSource] | None = None,
     news_provider: NewsProvider | None = None,
+    radar_source: RadarSource | None = None,
+    official_weather: OfficialWeather | None = None,
+    global_weather: GlobalWeather | None = None,
 ) -> FastAPI:
-    """Build the app. Tests pass `providers`, `flight_source` and `news_provider` with fakes
-    so nothing touches the network."""
+    """Build the app. Tests pass `providers`, `flight_source` and the other
+    sources with fakes so nothing touches the network."""
     settings = settings or Settings()
 
     @asynccontextmanager
@@ -66,6 +73,11 @@ def create_app(
             if settings.aerodatabox_key:
                 lookups.insert(0, AeroDataBox(settings.aerodatabox_key))
         app.state.routes = flights.RouteLookup(lookups)
+        canada = EnvironmentCanada()
+        app.state.radar = weather.RadarFeed(radar_source or canada)
+        app.state.weather = WeatherService(
+            official_weather or canada, global_weather or OpenMeteo()
+        )
         app.state.news = NewsIngest(
             store,
             news_provider or RssFeeds(),
@@ -84,6 +96,7 @@ def create_app(
             if scheduler is not None:
                 scheduler.shutdown(wait=False)
             ingest.close()
+            app.state.weather.close()
             store.close()
 
     app = FastAPI(title="Market Terminal", version=__version__, lifespan=lifespan)
@@ -104,6 +117,7 @@ def create_app(
     app.include_router(series.router, prefix="/api")
     app.include_router(quotes.router, prefix="/api")
     app.include_router(flights.router, prefix="/api")
+    app.include_router(weather.router, prefix="/api")
     app.include_router(news.router, prefix="/api")
     app.include_router(workspace.router, prefix="/api")
     app.include_router(portfolio.router, prefix="/api")
