@@ -26,6 +26,8 @@ import {
   type Flight,
   type View,
 } from '@/screens/fly/flights'
+import { isOwnApi } from '@/screens/fly/radar'
+import { sessionToken, TOKEN_HEADER } from '@/shell/api'
 import type { ChartTheme } from './theme'
 
 /** Free dark vector basemap (CARTO, OpenStreetMap data); no key. */
@@ -36,6 +38,11 @@ const SOURCE = 'flights'
 const PLANES = 'flights-planes'
 const SELECTED = 'flights-selected'
 const LABELS = 'flights-labels'
+/** Radar sources and layers are named after their tile address. */
+const RADAR_PREFIX = 'radar:'
+const RADAR_OPACITY = 0.6
+/** Roughly the area of the North American composite: no requests for tiles outside it. */
+const RADAR_BOUNDS: [number, number, number, number] = [-180, 10, -40, 85]
 /** How often planes are moved between polls; slower when there are many. */
 const TICK_MS = 250
 const TICK_MS_BUSY = 1000
@@ -49,11 +56,23 @@ export interface FlightMapOptions {
   onView(view: View): void
   /** The basemap couldn't load (offline): planes still show on a plain background. */
   onBasemapError?(message: string): void
+  /** A radar tile couldn't load. */
+  onRadarError?(): void
+}
+
+export interface RadarLayers {
+  /** Tile addresses of the frames to keep loaded, with {z}/{x}/{y}. */
+  tiles: string[]
+  /** The one to show. */
+  current: string
+  maxZoom: number
 }
 
 export interface FlightMap {
   setFlights(flights: readonly Flight[]): void
   select(icao24: string | null): void
+  /** Radar under the planes, or null for none. */
+  setRadar(radar: RadarLayers | null): void
   /** Fly the map to a position, zooming in to at least `minZoom`. */
   focus(lon: number, lat: number, minZoom?: number): void
   destroy(): void
@@ -156,11 +175,20 @@ export function createFlightMap(
     dragRotate: false,
     pitchWithRotate: false,
     touchPitch: false,
+    // Our API wants the session token; nobody else may see it.
+    transformRequest: (url) =>
+      isOwnApi(url, window.location.origin)
+        ? sessionToken().then((token) => ({
+            url,
+            headers: token ? { [TOKEN_HEADER]: token } : {},
+          }))
+        : undefined,
   })
   map.touchZoomRotate.disableRotation()
 
   let flights: readonly Flight[] = []
   let selected: string | null = null
+  let radar: RadarLayers | null = null
   let ready = false
   let fellBack = false
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -209,7 +237,52 @@ export function createFlightMap(
     map.setFilter(SELECTED, ['==', ['get', 'id'], selected ?? ''])
   }
 
+  /** Every kept frame is its own layer, loaded but transparent, so playing doesn't flicker. */
+  function applyRadar() {
+    if (!ready) return
+    const wanted = new Set(radar?.tiles.map((t) => RADAR_PREFIX + t))
+    for (const id of Object.keys(map.getStyle().sources)) {
+      if (!id.startsWith(RADAR_PREFIX) || wanted.has(id)) continue
+      map.removeLayer(id)
+      map.removeSource(id)
+    }
+    if (!radar) return
+    for (const tiles of radar.tiles) {
+      const id = RADAR_PREFIX + tiles
+      const opacity = tiles === radar.current ? RADAR_OPACITY : 0
+      if (map.getLayer(id)) {
+        map.setPaintProperty(id, 'raster-opacity', opacity)
+        continue
+      }
+      map.addSource(id, {
+        type: 'raster',
+        tiles: [tiles],
+        tileSize: 256,
+        maxzoom: radar.maxZoom,
+        bounds: RADAR_BOUNDS,
+      })
+      map.addLayer(
+        {
+          id,
+          type: 'raster',
+          source: id,
+          paint: {
+            'raster-opacity': opacity,
+            'raster-opacity-transition': { duration: 0 },
+            'raster-fade-duration': 0,
+          },
+        },
+        SELECTED, // the lowest plane layer
+      )
+    }
+  }
+
   map.on('error', (e) => {
+    const source = (e as { sourceId?: string }).sourceId
+    if (source?.startsWith(RADAR_PREFIX)) {
+      options.onRadarError?.()
+      return
+    }
     // The basemap style itself failed (offline, blocked): carry on without it. Errors for
     // other URLs (a tile, a sprite) aren't fatal; a network failure carries no URL.
     const url = (e.error as { url?: string } | undefined)?.url
@@ -275,6 +348,7 @@ export function createFlightMap(
     }
     ready = true
     applySelection()
+    applyRadar()
     draw()
     reportView()
     tick()
@@ -316,6 +390,10 @@ export function createFlightMap(
     select(icao24) {
       selected = icao24
       applySelection()
+    },
+    setRadar(next) {
+      radar = next
+      applyRadar()
     },
     focus(lon, lat, minZoom = 7) {
       map.flyTo({ center: [lon, lat], zoom: Math.max(map.getZoom(), minZoom), essential: true })

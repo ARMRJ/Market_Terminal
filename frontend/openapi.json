@@ -464,6 +464,183 @@
         }
       }
     },
+    "/api/weather/radar/{kind}": {
+      "get": {
+        "tags": [
+          "weather"
+        ],
+        "summary": "Get Radar Frames",
+        "description": "Times with a radar image, about the last 3 hours in steps of 6 minutes.",
+        "operationId": "get_radar_frames_api_weather_radar__kind__get",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "rain",
+                "snow"
+              ],
+              "type": "string",
+              "title": "Kind"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RadarFrames"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/weather/radar/{kind}/legend.png": {
+      "get": {
+        "tags": [
+          "weather"
+        ],
+        "summary": "Get Radar Legend",
+        "description": "The radar colour scale.",
+        "operationId": "get_radar_legend_api_weather_radar__kind__legend_png_get",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "rain",
+                "snow"
+              ],
+              "type": "string",
+              "title": "Kind"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/weather/radar/{kind}/{frame}/{z}/{x}/{y}.png": {
+      "get": {
+        "tags": [
+          "weather"
+        ],
+        "summary": "Get Radar Tile",
+        "description": "A 256 px Web Mercator tile of the image at `frame` (a time from `/radar/{kind}`).",
+        "operationId": "get_radar_tile_api_weather_radar__kind___frame___z___x___y__png_get",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "rain",
+                "snow"
+              ],
+              "type": "string",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "frame",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Frame"
+            }
+          },
+          {
+            "name": "z",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Z"
+            }
+          },
+          {
+            "name": "x",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "X"
+            }
+          },
+          {
+            "name": "y",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Y"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/news": {
       "get": {
         "tags": [
@@ -2725,6 +2902,53 @@
           "error"
         ],
         "title": "Quote"
+      },
+      "RadarFrames": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "rain",
+              "snow"
+            ],
+            "title": "Kind"
+          },
+          "frames": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Frames"
+          },
+          "max_zoom": {
+            "type": "integer",
+            "title": "Max Zoom"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "frames",
+          "max_zoom",
+          "source",
+          "error"
+        ],
+        "title": "RadarFrames"
       },
       "SavedWorkspace": {
         "properties": {

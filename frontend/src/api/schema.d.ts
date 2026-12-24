@@ -169,6 +169,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/weather/radar/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Radar Frames
+         * @description Times with a radar image, about the last 3 hours in steps of 6 minutes.
+         */
+        get: operations["get_radar_frames_api_weather_radar__kind__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/weather/radar/{kind}/legend.png": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Radar Legend
+         * @description The radar colour scale.
+         */
+        get: operations["get_radar_legend_api_weather_radar__kind__legend_png_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/weather/radar/{kind}/{frame}/{z}/{x}/{y}.png": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Radar Tile
+         * @description A 256 px Web Mercator tile of the image at `frame` (a time from `/radar/{kind}`).
+         */
+        get: operations["get_radar_tile_api_weather_radar__kind___frame___z___x___y__png_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/news": {
         parameters: {
             query?: never;
@@ -825,6 +885,22 @@ export interface components {
             /** Error */
             error: string | null;
         };
+        /** RadarFrames */
+        RadarFrames: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "rain" | "snow";
+            /** Frames */
+            frames: number[];
+            /** Max Zoom */
+            max_zoom: number;
+            /** Source */
+            source: string;
+            /** Error */
+            error: string | null;
+        };
         /** SavedWorkspace */
         SavedWorkspace: {
             /** Version */
@@ -1293,6 +1369,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FlightRouteResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_radar_frames_api_weather_radar__kind__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "rain" | "snow";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RadarFrames"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_radar_legend_api_weather_radar__kind__legend_png_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "rain" | "snow";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_radar_tile_api_weather_radar__kind___frame___z___x___y__png_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "rain" | "snow";
+                frame: number;
+                z: number;
+                x: number;
+                y: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
                 };
             };
             /** @description Validation Error */
