@@ -410,6 +410,13 @@ class SeriesStore(NewsQueries, WorkspaceQueries, PortfolioQueries):
         for table in DATA_TABLES:
             self._conn.execute(f"DELETE FROM {table} WHERE series_id = ?", [series_id])
 
+    def delete_series(self, series_id: str) -> None:
+        """Remove a series, all its data and its fetch history."""
+        with self._transaction():
+            self._delete_data(series_id)
+            self._conn.execute("DELETE FROM ingest_runs WHERE series_id = ?", [series_id])
+            self._conn.execute("DELETE FROM series_registry WHERE series_id = ?", [series_id])
+
     # Rows are passed as one list per column: DuckDB inserts those hundreds of times faster
     # than executemany, and this runs while holding the lock that readers need.
 

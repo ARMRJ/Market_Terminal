@@ -62,11 +62,11 @@ def test_unknown_series_raises(fake_provider: FakeProvider) -> None:
         service.ingest("FX:NOPE")
 
 
-def test_ingest_stale_skips_fresh_series(fake_provider: FakeProvider) -> None:
+def test_ingest_due_skips_up_to_date_series(fake_provider: FakeProvider) -> None:
     _, service = setup(fake_provider)
-    service.ingest("FX:USDCAD")
-    assert service.ingest_stale(timedelta(hours=12)) == []
-    assert len(service.ingest_stale(timedelta(0))) == 1
+    assert len(service.ingest_due()) == 1
+    assert service.ingest_due() == []
+    assert len(fake_provider.calls) == 1  # nothing asked of the provider
 
 
 def watched_setup(provider: FakeProvider) -> tuple[list[datetime], IngestService]:
@@ -86,9 +86,9 @@ def test_refresh_watched_refetches_watched_bar_series_when_due(
     service.watch(["EQ:AAPL", "FX:USDCAD"])
     every = timedelta(minutes=5)
 
-    assert service.refresh_watched(every, 2 * every) == []  # just fetched
+    assert service.refresh_watched(2 * every) == []  # just fetched
     clock[0] = NOW + every
-    runs = service.refresh_watched(every, 2 * every)
+    runs = service.refresh_watched(2 * every)
     assert [r.series_id for r in runs] == ["EQ:AAPL"]  # value series left alone
 
 
@@ -97,5 +97,5 @@ def test_refresh_watched_forgets_series_nobody_asked_for(fake_provider: FakeProv
     service.watch(["EQ:AAPL"])
     every = timedelta(minutes=5)
     clock[0] = NOW + 3 * every
-    assert service.refresh_watched(every, 2 * every) == []
+    assert service.refresh_watched(2 * every) == []
     assert fake_provider.calls == []

@@ -49,6 +49,8 @@ class SeriesInfo(BaseModel):
     #: When the data was last fetched successfully (UTC). None if never.
     as_of: datetime | None
     last_ingest: IngestStatus | None
+    #: An update is running: newer data may follow in a few seconds, so read again soon.
+    updating: bool
 
 
 class Point(BaseModel):
@@ -109,7 +111,7 @@ def _status(run: IngestRun | None) -> IngestStatus | None:
     )
 
 
-def _info(store: SeriesStore, s: SeriesDef) -> SeriesInfo:
+def _info(store: SeriesStore, s: SeriesDef, updating: bool = False) -> SeriesInfo:
     ok = store.last_run(s.series_id, status="ok")
     first, last = store.date_range(s.series_id)
     return SeriesInfo(
@@ -128,6 +130,7 @@ def _info(store: SeriesStore, s: SeriesDef) -> SeriesInfo:
         last_date=last,
         as_of=ok.finished_at if ok else None,
         last_ingest=_status(store.last_run(s.series_id)),
+        updating=updating,
     )
 
 
@@ -185,11 +188,15 @@ def add_series(body: AddSeries, ingest: IngestDep, store: StoreDep) -> SeriesInf
 def get_series(
     series_id: str,
     store: StoreDep,
+    ingest: IngestDep,
     start: Annotated[date | None, Query()] = None,
     end: Annotated[date | None, Query()] = None,
 ) -> SeriesData:
-    """Data for one series. `series_id` may be our id (EQ:AAPL) or its code (AAPL)."""
+    """Data for one series. `series_id` may be our id (EQ:AAPL) or its code (AAPL).
+    Returns what is stored at once. If data may be missing, an update starts in the background
+    and `series.updating` is true."""
     series = _resolve(store, series_id)
+    updating = ingest.update_if_due(series.series_id)  # before reading, so we never miss data
     if series.kind == "bars":
         bars = [
             BarOut(
@@ -209,7 +216,7 @@ def get_series(
             if (start is None or a.ex_date >= start) and (end is None or a.ex_date <= end):
                 events[a.kind].append(Point(time=a.ex_date, value=a.value))
         return SeriesData(
-            series=_info(store, series),
+            series=_info(store, series, updating),
             points=points,
             bars=bars,
             dividends=events["dividend"],
@@ -221,7 +228,7 @@ def get_series(
         Point(time=o.date, value=o.value) for o in store.observations(series.series_id, start, end)
     ]
     return SeriesData(
-        series=_info(store, series),
+        series=_info(store, series, updating),
         points=points,
         bars=None,
         dividends=[],

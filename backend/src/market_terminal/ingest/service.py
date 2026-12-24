@@ -1,23 +1,39 @@
-"""Ingest: pull from providers into the store. The API never calls providers directly."""
+"""Ingest: pull from providers into the store. The API never calls providers directly.
+
+Each fetch asks only for what may be missing: nothing if the series is up to date
+(freshness.py), otherwise the days after the last stored one plus a short overlap for
+revisions. The whole history is downloaded on first use, when a split restated old prices,
+when the series moved to another source, and every 90 days.
+"""
 
 from __future__ import annotations
 
 import logging
 import threading
 from collections.abc import Callable, Iterable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from market_terminal.domain.adjust import worst_difference
 from market_terminal.domain.instruments import check_details, class_for
 from market_terminal.domain.models import FetchedSeries, IngestRun, SeriesDef, parse_frequency
 from market_terminal.domain.ports import DetailsLookup, SeriesProvider, SymbolLookup
+from market_terminal.ingest.freshness import SLOW, is_due
 from market_terminal.store import DuplicateSeriesError, SeriesStore
 
 log = logging.getLogger(__name__)
 
 # Re-fetch this far back on each run: providers revise recent values.
-REVISION_WINDOW = timedelta(days=7)
+VALUES_OVERLAP = timedelta(days=7)
+BARS_OVERLAP = timedelta(days=14)  # also shows whether old prices were restated
+SLOW_OVERLAP = timedelta(days=3 * 365)  # monthly and slower: a few dozen rows
+# Download the whole history again this often, for corrections older than the overlap.
+HISTORY_MAX_AGE = timedelta(days=90)
+# Relative difference in a close that means the provider restated its prices.
+CLOSE_TOLERANCE = 1e-5
+# The daily, startup and command-line updates skip bars fetched this recently.
+SCHEDULED_BAR_AGE = timedelta(hours=1)
 
 # Warn when our adjusted close and the provider's differ by more than this.
 ADJUSTED_CLOSE_TOLERANCE = 0.005
@@ -26,49 +42,142 @@ ADJUSTED_CLOSE_TOLERANCE = 0.005
 DESCRIBED = {"EQ", "ETF", "FUND"}
 
 
+def _overlap(series: SeriesDef) -> timedelta:
+    if series.kind == "bars":
+        return BARS_OVERLAP
+    return SLOW_OVERLAP if series.frequency in SLOW else VALUES_OVERLAP
+
+
 class IngestService:
     def __init__(
         self,
         store: SeriesStore,
         providers: dict[str, SeriesProvider],
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        quote_refresh: timedelta = timedelta(minutes=5),
+        background: bool = False,
     ) -> None:
+        """`quote_refresh`: how old prices may get while a screen shows them. `background`
+        lets `update_if_due` start fetches; off, it does nothing (tests, command line)."""
         self._store = store
         self._providers = providers
         self._now = clock
         #: Series a screen asked quotes for, and when it last asked (see `watch`).
         self._watched: dict[str, datetime] = {}
-        self._watch_lock = threading.Lock()
+        self._quote_refresh = quote_refresh
+        self._pool = ThreadPoolExecutor(2, "update") if background else None
+        self._closed = False
+        #: Series queued or being fetched in the background.
+        self._updating: set[str] = set()
+        #: One per series, held during its fetch so two never overlap.
+        self._series_locks: dict[str, threading.Lock] = {}
+        #: Guards the three collections above; held only briefly.
+        self._state_lock = threading.Lock()
 
     def watch(self, series_ids: Iterable[str]) -> None:
         """Note that a screen (MON) is showing these series now, so `refresh_watched`
         keeps them fresh during the day. Forgotten once nobody asks for a while."""
         now = self._now()
-        with self._watch_lock:
+        with self._state_lock:
             for sid in series_ids:
                 self._watched[sid] = now
 
-    def refresh_watched(self, max_age: timedelta, watched_within: timedelta) -> list[IngestRun]:
-        """Re-ingest bar series asked for within `watched_within` whose last successful run
-        is older than `max_age`. Value series (central bank, macro) publish once a day at
-        most and are left to the daily schedule."""
+    def refresh_watched(self, watched_within: timedelta) -> list[IngestRun]:
+        """Update the bar series asked for within `watched_within` that are due. Value series
+        (central bank, macro) publish once a day at most and are left to the daily schedule."""
         now = self._now()
-        with self._watch_lock:
+        with self._state_lock:
             self._watched = {s: t for s, t in self._watched.items() if now - t <= watched_within}
-            watched = list(self._watched)
-        due = []
-        for sid in watched:
-            series = self._store.get_series(sid)
-            if series is None or series.kind != "bars":
-                continue
-            ok = self._store.last_run(sid, status="ok")
-            if ok is None or now - ok.finished_at >= max_age:
-                due.append(sid)
-        return [self.ingest(sid) for sid in due]
+            watched = set(self._watched)
+        bars = [s.series_id for s in self._store.list_series() if s.kind == "bars"]
+        return self._ingest_if_due([sid for sid in bars if sid in watched])
+
+    def ingest_due(self, bar_max_age: timedelta = SCHEDULED_BAR_AGE) -> list[IngestRun]:
+        """Update every series that may be missing data (daily job, startup, `make ingest`)."""
+        return self._ingest_if_due([s.series_id for s in self._store.list_series()], bar_max_age)
+
+    def _ingest_if_due(
+        self, series_ids: Iterable[str], bar_max_age: timedelta | None = None
+    ) -> list[IngestRun]:
+        runs: list[IngestRun] = []
+        for sid in series_ids:
+            with self._series_lock(sid):  # checked inside: another thread may just have done it
+                if self._due(sid, bar_max_age):
+                    runs.append(self._ingest(sid))
+        return runs
+
+    def _due(self, series_id: str, bar_max_age: timedelta | None = None) -> bool:
+        series = self._store.get_series(series_id)
+        if series is None:
+            return False
+        last_run = self._store.last_run(series_id)
+        history_at, replaced = self._store.history_state(series_id)
+        failed = last_run is not None and last_run.status == "error"
+        if (history_at is None or replaced) and not failed:
+            return True  # the whole history is still to be downloaded
+        return is_due(
+            series,
+            self._store.last_date(series_id),
+            self._store.last_run(series_id, status="ok"),
+            last_run,
+            self._now(),
+            bar_max_age if bar_max_age is not None else self._quote_refresh,
+        )
+
+    # -- background updates -----------------------------------------------------------------
+
+    def update_if_due(self, series_id: str) -> bool:
+        """Called when a screen reads a series: queue an update if data may be missing, and
+        return at once. True if one is queued or running."""
+        if self._pool is None:
+            return False
+        if self.is_updating(series_id):
+            return True
+        if not self._due(series_id):
+            return False
+        with self._state_lock:
+            if series_id in self._updating:
+                return True
+            try:
+                self._pool.submit(self._update, series_id)
+            except RuntimeError:  # shutting down
+                return False
+            self._updating.add(series_id)
+        return True
+
+    def is_updating(self, series_id: str) -> bool:
+        with self._state_lock:
+            return series_id in self._updating
+
+    def _update(self, series_id: str) -> None:
+        try:
+            self._ingest_if_due([series_id])
+        except Exception:
+            if not self._closed:  # the store may close under us at exit
+                log.exception("background update of %s failed", series_id)
+        finally:
+            with self._state_lock:
+                self._updating.discard(series_id)
+
+    def close(self) -> None:
+        """Drop queued updates. Call before closing the store."""
+        self._closed = True
+        if self._pool is not None:
+            self._pool.shutdown(wait=False, cancel_futures=True)
+
+    def _series_lock(self, series_id: str) -> threading.Lock:
+        with self._state_lock:
+            return self._series_locks.setdefault(series_id, threading.Lock())
+
+    # -- fetching ---------------------------------------------------------------------------
 
     def ingest(self, series_id: str) -> IngestRun:
-        """Fetch new (and recently revised) values for one series. Never raises for provider
-        failures: the error is recorded as a run and returned."""
+        """Fetch new (and recently revised) values for one series now, due or not. Never
+        raises for provider failures: the error is recorded as a run and returned."""
+        with self._series_lock(series_id):
+            return self._ingest(series_id)
+
+    def _ingest(self, series_id: str) -> IngestRun:
         series = self._store.get_series(series_id)
         if series is None:
             raise KeyError(f"unknown series {series_id}")
@@ -78,10 +187,21 @@ class IngestService:
             return self._record(series_id, started, 0, f"no provider named {series.provider!r}")
 
         last = self._store.last_date(series_id)
-        _, replaced = self._store.history_state(series_id)
-        start = last - REVISION_WINDOW if last and not replaced else None
+        history_at, replaced = self._store.history_state(series_id)
+        start = None  # the whole history
+        if (
+            last is not None
+            and history_at is not None
+            and not replaced
+            and started - history_at < HISTORY_MAX_AGE
+        ):
+            start = last - _overlap(series)
         try:
             fetched = provider.fetch(series.provider_code, start)
+            if start is not None and self._history_changed(series_id, fetched, start, last):
+                log.info("%s: prices were restated, downloading the whole history", series_id)
+                start = None
+                fetched = provider.fetch(series.provider_code, None)
         except Exception as exc:  # any provider failure is recorded, not fatal
             log.warning("ingest %s failed: %s", series_id, exc)
             return self._record(series_id, started, 0, f"{type(exc).__name__}: {exc}")
@@ -153,18 +273,29 @@ class IngestService:
             return self._store.get_series(series.series_id)  # with the details it fetched
         return None
 
-    def ingest_all(self) -> list[IngestRun]:
-        return [self.ingest(s.series_id) for s in self._store.list_series()]
+    def remove(self, series_id: str) -> None:
+        """Delete a series and all its data, after any fetch in progress."""
+        with self._series_lock(series_id):
+            self._store.delete_series(series_id)
 
-    def ingest_stale(self, max_age: timedelta) -> list[IngestRun]:
-        """Ingest series with no successful run within `max_age` (used at startup)."""
-        now = self._now()
-        stale = []
-        for s in self._store.list_series():
-            ok = self._store.last_run(s.series_id, status="ok")
-            if ok is None or now - ok.finished_at >= max_age:
-                stale.append(s.series_id)
-        return [self.ingest(sid) for sid in stale]
+    def _history_changed(
+        self, series_id: str, fetched: FetchedSeries, start: date, last: date | None
+    ) -> bool:
+        """Whether the provider restated old prices, as it does after a split: a new split,
+        or closes in the overlap that no longer match ours. The last stored day is ignored,
+        because it may have been fetched while the market was open."""
+        if not fetched.bars:
+            return False
+        known = {a for a in self._store.actions(series_id) if a.kind == "split"}
+        if any(a.kind == "split" and a not in known for a in fetched.actions):
+            return True
+        stored = {b.date: b.close for b in self._store.bars(series_id, start)}
+        pairs = [
+            (b.close, stored[b.date]) for b in fetched.bars if b.date in stored and b.date != last
+        ]
+        if not pairs:
+            return True  # nothing to compare, so we can't tell
+        return any(abs(new - old) > CLOSE_TOLERANCE * abs(old) for new, old in pairs)
 
     def _with_details(self, series: SeriesDef, provider: SeriesProvider) -> SeriesDef:
         """Add the company summary, sector and industry, if the provider has them. Nice to

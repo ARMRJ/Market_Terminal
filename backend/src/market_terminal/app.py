@@ -47,7 +47,10 @@ def create_app(
         store = SeriesStore(settings.db_path)
         sources = providers if providers is not None else default_providers()
         store.seed(CATALOG, {name: p.source_label for name, p in sources.items()})
-        ingest = IngestService(store, sources)
+        quote_refresh = timedelta(minutes=settings.quote_refresh_minutes)
+        ingest = IngestService(
+            store, sources, quote_refresh=quote_refresh, background=settings.scheduler_enabled
+        )
         app.state.store = store
         app.state.settings = settings
         app.state.ingest = ingest
@@ -69,15 +72,7 @@ def create_app(
             lambda: read_feeds_file(settings.news_feeds_file),
             retention=timedelta(days=settings.news_retention_days),
         )
-        scheduler = (
-            start_scheduler(
-                ingest,
-                stale_after=timedelta(hours=settings.stale_after_hours),
-                quote_refresh=timedelta(minutes=settings.quote_refresh_minutes),
-            )
-            if settings.scheduler_enabled
-            else None
-        )
+        scheduler = start_scheduler(ingest, quote_refresh) if settings.scheduler_enabled else None
         if scheduler is not None:
             schedule_backup(scheduler, app.state.backup)
             schedule_news(
@@ -88,6 +83,7 @@ def create_app(
         finally:
             if scheduler is not None:
                 scheduler.shutdown(wait=False)
+            ingest.close()
             store.close()
 
     app = FastAPI(title="Market Terminal", version=__version__, lifespan=lifespan)

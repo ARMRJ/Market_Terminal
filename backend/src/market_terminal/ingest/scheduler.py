@@ -19,22 +19,20 @@ log = logging.getLogger(__name__)
 DAILY_TRIGGER = CronTrigger(day_of_week="mon-fri", hour=17, minute=15, timezone="America/Toronto")
 
 
-def start_scheduler(
-    service: IngestService, stale_after: timedelta, quote_refresh: timedelta
-) -> BackgroundScheduler:
+def start_scheduler(service: IngestService, quote_refresh: timedelta) -> BackgroundScheduler:
     scheduler = BackgroundScheduler(daemon=True)
-    scheduler.add_job(service.ingest_all, DAILY_TRIGGER, id="daily", coalesce=True)
+    scheduler.add_job(service.ingest_due, DAILY_TRIGGER, id="daily", coalesce=True)
     # Keep what MON is showing fresh during the day (delayed bars from the provider).
     scheduler.add_job(
         service.refresh_watched,
         IntervalTrigger(seconds=max(1, round(quote_refresh.total_seconds()))),
-        args=[quote_refresh, 2 * quote_refresh],
+        args=[2 * quote_refresh],
         id="quotes",
         coalesce=True,
         max_instances=1,
     )
     # Catch up once at startup, in the background so the window opens immediately.
-    scheduler.add_job(service.ingest_stale, args=[stale_after], id="startup")
+    scheduler.add_job(service.ingest_due, id="startup")
     scheduler.start()
     log.info("ingest scheduler started")
     return scheduler

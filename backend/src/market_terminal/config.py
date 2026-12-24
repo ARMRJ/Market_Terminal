@@ -25,10 +25,10 @@ class Settings(BaseSettings):
     # Local store. Private data lives here too later (trades), so it is gitignored.
     data_dir: Path = REPO_ROOT / "data"
 
-    # Background ingest: a daily schedule plus a catch-up at startup for stale series.
+    # Background ingest: a daily schedule, a catch-up at startup, and an update when a screen
+    # opens a series that may be missing data (ingest/freshness.py decides).
     scheduler_enabled: bool = True
-    stale_after_hours: float = 12
-    # How often series shown in MON are re-fetched from their provider (bar series only).
+    # How old prices may get while a screen shows them (stocks, ETFs, crypto, ...).
     quote_refresh_minutes: float = 5
 
     # NEWS: RSS/Atom feeds to follow, one URL per line (optionally followed by a label).

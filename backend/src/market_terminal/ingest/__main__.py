@@ -1,4 +1,5 @@
-"""`python -m market_terminal.ingest [SERIES_ID ...]`: ingest now (all series by default).
+"""`python -m market_terminal.ingest [SERIES_ID ...]`: fetch the named series now, or by
+default every series that may be missing data; up-to-date ones are skipped.
 
 Run it while the app is closed: DuckDB allows one writing process at a time. Inside the
 app, use the refresh button in G (POST /api/series/{id}/refresh) instead.
@@ -23,7 +24,9 @@ def main(argv: list[str]) -> int:
     providers = default_providers()
     store.seed(CATALOG, {name: p.source_label for name, p in providers.items()})
     service = IngestService(store, providers)
-    runs = [service.ingest(sid) for sid in argv] if argv else service.ingest_all()
+    runs = [service.ingest(sid) for sid in argv] if argv else service.ingest_due()
+    if not runs:
+        print("Every series is up to date.")
     for run in runs:
         detail = f"{run.rows} rows" if run.status == "ok" else run.error
         print(f"{run.series_id:<16} {run.status:<6} {detail}")

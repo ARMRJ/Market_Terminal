@@ -30,7 +30,7 @@ desktop: build ## Desktop app on the production build (extra flags: ARGS="--x11 
 desktop-dev: ## Desktop app with hot reload (starts Vite if it isn't running)
 	$(PY) desktop/launcher.py --dev --debug $(ARGS)
 
-ingest: ## Fetch data now for all series, or SERIES="FX:USDCAD" (close the app first)
+ingest: ## Fetch what's missing for all series, or force one: SERIES="FX:USDCAD" (close the app first)
 	$(PY) -m market_terminal.ingest $(SERIES)
 
 check-yahoo: ## Test Yahoo Finance directly, bypassing the app: make check-yahoo SYMBOL=AAPL

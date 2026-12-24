@@ -1,6 +1,6 @@
 """Quotes for MON: the latest stored value of each series and its change from the previous
-one. Read from the store only; asking for quotes marks the series as watched, so the
-scheduler keeps them fresh (see IngestService.refresh_watched)."""
+one. Read from the store only; asking for quotes starts a background update of
+any that are due, and marks them as watched so the scheduler keeps them fresh."""
 
 import datetime as dt
 from typing import Annotated, Literal
@@ -106,7 +106,7 @@ def get_quotes(
     ids: Annotated[list[str], Query(max_length=MAX_IDS)],
 ) -> list[Quote]:
     """One quote per requested id, in order. `ids` may be our ids (EQ:AAPL) or codes (AAPL).
-    Unknown symbols come back with `id: null`; nothing is fetched from providers here."""
+    Unknown symbols come back with `id: null`; this never waits for a provider."""
     quotes: list[Quote] = []
     for symbol in ids:
         try:
@@ -115,5 +115,6 @@ def get_quotes(
             series, error = None, str(exc)
         if series is not None:
             ingest.watch([series.series_id])
+            ingest.update_if_due(series.series_id)
         quotes.append(quote_for(store, symbol, series, error))
     return quotes
