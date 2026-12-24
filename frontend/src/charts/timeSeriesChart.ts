@@ -110,7 +110,6 @@ export function createTimeSeriesChart(container: HTMLElement): TimeSeriesChart {
           wickUpColor: theme.up,
           wickDownColor: theme.down,
           borderVisible: false,
-          title: s.label,
           priceLineVisible: false,
           priceFormat,
         },
@@ -119,7 +118,7 @@ export function createTimeSeriesChart(container: HTMLElement): TimeSeriesChart {
     }
     return chart.addSeries(
       LineSeries,
-      { color: s.color, lineWidth: 2, title: s.label, priceLineVisible: false, priceFormat },
+      { color: s.color, lineWidth: 2, priceLineVisible: false, priceFormat },
       paneIndex,
     )
   }
