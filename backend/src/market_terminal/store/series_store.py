@@ -15,6 +15,7 @@ from pathlib import Path
 import duckdb
 
 from market_terminal.domain.models import Bar, IngestRun, Observation, SeriesDef
+from market_terminal.store.backup import backup_before_migration
 from market_terminal.store.news_store import NewsQueries
 from market_terminal.store.portfolio_store import PortfolioQueries
 from market_terminal.store.workspace_store import WorkspaceQueries
@@ -24,6 +25,11 @@ MIGRATIONS_PACKAGE = "market_terminal.store.migrations"
 
 class StoreLockedError(RuntimeError):
     """Another process (usually the running app) has the database open for writing."""
+
+
+def _migrations() -> list[tuple[int, str]]:
+    files = [f for f in resources.files(MIGRATIONS_PACKAGE).iterdir() if f.name.endswith(".sql")]
+    return sorted((int(f.name.split("_", 1)[0]), f.read_text()) for f in files)
 
 
 def _to_db(ts: datetime) -> datetime:
@@ -39,8 +45,20 @@ class SeriesStore(NewsQueries, WorkspaceQueries, PortfolioQueries):
         """Open (and migrate) the store. `":memory:"` gives a throwaway store for tests."""
         if isinstance(path, Path):
             path.parent.mkdir(parents=True, exist_ok=True)
+        self._conn = self._connect(path)
+        # One connection shared by the API and the scheduler thread: serialise access.
+        self._lock = threading.Lock()
+        if isinstance(path, Path) and self._has_pending_migration():
+            # Copy the file while nobody has it open. If that fails, don't migrate.
+            self._conn.close()
+            backup_before_migration(path, path.parent / "backups")
+            self._conn = self._connect(path)
+        self._migrate()
+
+    @staticmethod
+    def _connect(path: Path | str) -> duckdb.DuckDBPyConnection:
         try:
-            self._conn = duckdb.connect(str(path))
+            return duckdb.connect(str(path))
         except duckdb.IOException as exc:
             if "lock" in str(exc).lower():
                 raise StoreLockedError(
@@ -48,9 +66,6 @@ class SeriesStore(NewsQueries, WorkspaceQueries, PortfolioQueries):
                     "first, or refresh from inside the app."
                 ) from exc
             raise
-        # One connection shared by the API and the scheduler thread: serialise access.
-        self._lock = threading.Lock()
-        self._migrate()
 
     def close(self) -> None:
         with self._lock:
@@ -58,27 +73,42 @@ class SeriesStore(NewsQueries, WorkspaceQueries, PortfolioQueries):
 
     # -- schema -------------------------------------------------------------------------
 
+    def _version(self) -> int:
+        """Schema version of the open database; 0 for a new one."""
+        self._conn.execute("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER)")
+        row = self._conn.execute("SELECT max(version) FROM schema_version").fetchone()
+        return (row[0] if row else None) or 0
+
+    def _has_pending_migration(self) -> bool:
+        current = self._version()
+        return current > 0 and any(version > current for version, _ in _migrations())
+
     def _migrate(self) -> None:
         with self._lock:
-            self._conn.execute("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER)")
-            row = self._conn.execute("SELECT max(version) FROM schema_version").fetchone()
-            current = (row[0] if row else None) or 0
-            files = sorted(
-                (
-                    f
-                    for f in resources.files(MIGRATIONS_PACKAGE).iterdir()
-                    if f.name.endswith(".sql")
-                ),
-                key=lambda f: f.name,
-            )
-            for file in files:
-                version = int(file.name.split("_", 1)[0])
+            current = self._version()
+            for version, sql in _migrations():
                 if version <= current:
                     continue
                 self._conn.execute("BEGIN")
-                self._conn.execute(file.read_text())
+                self._conn.execute(sql)
                 self._conn.execute("INSERT INTO schema_version VALUES (?)", [version])
                 self._conn.execute("COMMIT")
+
+    def backup_to(self, target: Path) -> None:
+        """Write a complete copy of the database to `target`, which must not exist.
+
+        DuckDB does the copying: opening and closing our own file from Python would release
+        the lock that keeps other processes out."""
+        quoted = str(target).replace("'", "''")
+        with self._lock:
+            row = self._conn.execute("SELECT current_database()").fetchone()
+            assert row is not None
+            name = str(row[0]).replace('"', '""')
+            self._conn.execute(f"ATTACH '{quoted}' AS backup_copy")
+            try:
+                self._conn.execute(f'COPY FROM DATABASE "{name}" TO backup_copy')
+            finally:
+                self._conn.execute("DETACH backup_copy")
 
     # -- registry -----------------------------------------------------------------------
 

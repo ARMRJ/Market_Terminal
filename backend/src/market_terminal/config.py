@@ -64,5 +64,9 @@ class Settings(BaseSettings):
         return self.data_dir / "market.duckdb"
 
     @property
+    def backup_dir(self) -> Path:
+        return self.data_dir / "backups"
+
+    @property
     def import_archive_dir(self) -> Path:
         return self.data_dir / "imports"

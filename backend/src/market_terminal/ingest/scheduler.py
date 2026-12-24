@@ -11,6 +11,7 @@ from apscheduler.triggers.interval import IntervalTrigger
 
 from market_terminal.ingest.news import NewsIngest
 from market_terminal.ingest.service import IngestService
+from market_terminal.store.backup import DailyBackup
 
 log = logging.getLogger(__name__)
 
@@ -45,6 +46,18 @@ def schedule_news(scheduler: BackgroundScheduler, news: NewsIngest, every: timed
         news.refresh,
         IntervalTrigger(seconds=max(60, round(every.total_seconds()))),
         id="news",
+        next_run_time=datetime.now(UTC),
+        coalesce=True,
+        max_instances=1,
+    )
+
+
+def schedule_backup(scheduler: BackgroundScheduler, backup: DailyBackup) -> None:
+    """Check hourly, starting now, whether today's backup still has to be made."""
+    scheduler.add_job(
+        backup.run_if_due,
+        IntervalTrigger(hours=1),
+        id="backup",
         next_run_time=datetime.now(UTC),
         coalesce=True,
         max_instances=1,

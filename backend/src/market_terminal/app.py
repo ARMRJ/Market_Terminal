@@ -22,8 +22,9 @@ from market_terminal.config import Settings
 from market_terminal.domain.ports import FlightSource, NewsProvider, RouteSource, SeriesProvider
 from market_terminal.ingest import IngestService
 from market_terminal.ingest.news import NewsIngest, read_feeds_file
-from market_terminal.ingest.scheduler import schedule_news, start_scheduler
+from market_terminal.ingest.scheduler import schedule_backup, schedule_news, start_scheduler
 from market_terminal.store import SeriesStore
+from market_terminal.store.backup import DailyBackup
 
 TOKEN_HEADER = "X-MT-Token"
 
@@ -50,6 +51,7 @@ def create_app(
         app.state.store = store
         app.state.settings = settings
         app.state.ingest = ingest
+        app.state.backup = DailyBackup(store, settings.backup_dir)
         app.state.flights = flights.FlightFeed(
             flight_source or OpenSky(settings.opensky_client_id, settings.opensky_client_secret),
             settings.flights_min_interval_seconds,
@@ -77,6 +79,7 @@ def create_app(
             else None
         )
         if scheduler is not None:
+            schedule_backup(scheduler, app.state.backup)
             schedule_news(
                 scheduler, app.state.news, timedelta(minutes=settings.news_refresh_minutes)
             )
