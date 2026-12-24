@@ -56,7 +56,8 @@ class Bar:
     """One daily bar.
 
     open/high/low/close are split-adjusted (as quoted, what candles show).
-    adj_close is also dividend-adjusted (total return, what comparisons use).
+    adj_close is also dividend-adjusted (total return, what comparisons use). From a provider
+    it is the provider's figure; from the store it is our own (domain/adjust.py).
     """
 
     date: date
@@ -68,6 +69,19 @@ class Bar:
     volume: float | None = None
 
 
+ActionKind = Literal["dividend", "capital_gain", "split"]
+
+
+@dataclass(frozen=True)
+class CorporateAction:
+    """A dividend or capital gain (cash per share, split-adjusted, in the price's currency)
+    or a split (new shares per old share, e.g. 4.0)."""
+
+    ex_date: date
+    kind: ActionKind
+    value: float
+
+
 @dataclass(frozen=True)
 class FetchedSeries:
     """What a provider returns for one series: data plus whatever metadata it publishes.
@@ -77,6 +91,8 @@ class FetchedSeries:
 
     observations: list[Observation] = field(default_factory=list)
     bars: list[Bar] = field(default_factory=list)
+    #: Dividends, capital gains and splits within the dates of `bars`.
+    actions: list[CorporateAction] = field(default_factory=list)
     title: str = ""
     description: str = ""
     unit: str = ""

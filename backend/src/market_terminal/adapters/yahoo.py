@@ -5,7 +5,12 @@ redistribution. Fine for personal use; everything Yahoo-specific stays in this f
 paid vendor can replace it.
 
 Prices: requested with auto_adjust=False, so Open/High/Low/Close are split-adjusted (as
-quoted) and "Adj Close" is also dividend-adjusted. See Bar in domain/models.py.
+quoted) and "Adj Close" is also dividend-adjusted. We calculate our own adjusted close
+from the dividends Yahoo lists (domain/adjust.py) and use Yahoo's only to check it. Don't use
+yfinance's `repair` option: it changes prices too.
+
+Known limit: some companies pay dividends in another currency than their price (e.g. TSX
+stocks paying in USD). yfinance drops the dividend's currency, so we can't convert it.
 """
 
 from __future__ import annotations
@@ -14,7 +19,13 @@ import math
 from datetime import date
 from typing import Any, Protocol
 
-from market_terminal.domain.models import Bar, FetchedSeries, SymbolInfo
+from market_terminal.domain.models import (
+    ActionKind,
+    Bar,
+    CorporateAction,
+    FetchedSeries,
+    SymbolInfo,
+)
 
 # Yahoo instrumentType -> our series-id class prefix.
 ASSET_CLASSES = {
@@ -49,7 +60,7 @@ class _YFinanceClient:
         span: dict[str, str] = {"start": start.isoformat()} if start else {"period": "max"}
         try:
             return yf.Ticker(symbol).history(
-                interval="1d", auto_adjust=False, actions=False, raise_errors=True, **span
+                interval="1d", auto_adjust=False, actions=True, raise_errors=True, **span
             )
         except YFPricesMissingError:
             if start is None:
@@ -107,6 +118,29 @@ def parse_history(frame: Any) -> list[Bar]:
     return bars
 
 
+_ACTION_COLUMNS: dict[str, ActionKind] = {
+    "Dividends": "dividend",
+    "Capital Gains": "capital_gain",
+    "Stock Splits": "split",
+}
+
+
+def parse_actions(frame: Any) -> list[CorporateAction]:
+    """Dividends, capital gains and splits: the non-zero cells of their columns."""
+    actions: list[CorporateAction] = []
+    if frame is None or len(frame) == 0:
+        return actions
+    for column, kind in _ACTION_COLUMNS.items():
+        if column not in frame.columns:
+            continue
+        for timestamp, raw in frame[column].items():
+            value = _number(raw)
+            if value:
+                actions.append(CorporateAction(timestamp.date(), kind, value))
+    actions.sort(key=lambda a: (a.ex_date, a.kind))
+    return actions
+
+
 def parse_metadata(symbol: str, md: dict[str, Any]) -> SymbolInfo | None:
     instrument = md.get("instrumentType")
     if not instrument or not md.get("currency"):
@@ -128,10 +162,11 @@ class YahooFinance:
         self._client = client or _YFinanceClient()
 
     def fetch(self, code: str, start: date | None = None) -> FetchedSeries:
-        bars = parse_history(self._client.history(code, start))
+        frame = self._client.history(code, start)
+        bars = parse_history(frame)
         if not bars and start is None:
             raise LookupError(f"Yahoo Finance returned no history for {code}")
-        return FetchedSeries(bars=bars, frequency="Daily")
+        return FetchedSeries(bars=bars, actions=parse_actions(frame), frequency="Daily")
 
     def lookup(self, symbol: str) -> SymbolInfo | None:
         return parse_metadata(symbol, self._client.metadata(symbol.upper()))

@@ -9,9 +9,11 @@ import pytest
 
 from market_terminal.adapters.yahoo import (
     YahooFinance,
+    parse_actions,
     parse_history,
     parse_metadata,
 )
+from market_terminal.domain.models import CorporateAction
 
 
 def frame(rows: list[tuple[str, float, float, float, float, float, float]]) -> pd.DataFrame:
@@ -30,6 +32,8 @@ AAPL = frame(
         ("2026-11-18", 230.5, 233.0, 229.8, 232.7, 232.2, 55_000_000),
     ]
 )
+AAPL["Dividends"] = [0.0, 0.0, 0.5]  # ex-date Nov 18
+AAPL["Stock Splits"] = 0.0
 
 AAPL_META: dict[str, Any] = {
     "symbol": "AAPL",
@@ -70,6 +74,18 @@ def test_skips_empty_rows_and_tolerates_missing_adj_close() -> None:
     df = df.drop(columns=["Adj Close"])
     [bar] = parse_history(df)
     assert bar.adj_close == bar.close == 1.5
+
+
+def test_parses_dividends_gains_and_splits() -> None:
+    df = AAPL.copy()
+    df["Stock Splits"] = [4.0, 0.0, 0.0]
+    df["Capital Gains"] = [0.0, float("nan"), 1.25]
+    assert parse_actions(df) == [
+        CorporateAction(date(2026, 11, 17), "split", 4.0),
+        CorporateAction(date(2026, 11, 18), "capital_gain", 1.25),
+        CorporateAction(date(2026, 11, 18), "dividend", 0.5),
+    ]
+    assert parse_actions(pd.DataFrame()) == []
 
 
 def test_empty_frame_gives_no_bars() -> None:

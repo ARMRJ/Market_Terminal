@@ -57,7 +57,8 @@ def test_bars_series_returns_candles_and_close_line(client: TestClient) -> None:
         "high": 228.9,
         "low": 225.0,
         "close": 228.1,
-        "adj_close": 227.6,
+        # Ours: a $0.50 dividend on Nov 18, after a close of 230.4.
+        "adj_close": pytest.approx(228.1 * (1 - 0.5 / 230.4)),
         "volume": 48_000_000,
     }
 

@@ -17,8 +17,10 @@ from pathlib import Path
 
 import duckdb
 
+from market_terminal.domain.adjust import adjusted_closes
 from market_terminal.domain.models import (
     Bar,
+    CorporateAction,
     FetchedSeries,
     IngestRun,
     Observation,
@@ -58,7 +60,7 @@ UNIQUE_INDEXES = {
 }
 
 #: Tables holding a series' data, keyed by series_id.
-DATA_TABLES = ("observations", "observation_revisions", "bars")
+DATA_TABLES = ("observations", "observation_revisions", "bars", "corporate_actions")
 
 _COLUMNS = (
     "series_id, provider, provider_code, title, unit, frequency, description, kind, currency, "
@@ -385,6 +387,7 @@ class SeriesStore(NewsQueries, WorkspaceQueries, PortfolioQueries):
                     "WHERE series_id = ?",
                     [ts, series_id],
                 )
+            self._write_actions(series_id, fetched, source, ts)
             return self._write_observations(
                 series_id, fetched.observations, source, ts
             ) + self._write_bars(series_id, fetched.bars, source, ts)
@@ -456,6 +459,34 @@ class SeriesStore(NewsQueries, WorkspaceQueries, PortfolioQueries):
         )
         return len(rows)
 
+    def _write_actions(
+        self, series_id: str, fetched: FetchedSeries, source: str, ts: datetime
+    ) -> None:
+        """Replace the events within the fetched dates, so ones the provider withdrew or
+        corrected don't linger."""
+        if not fetched.bars:
+            return
+        first = min(b.date for b in fetched.bars)
+        self._conn.execute(
+            "DELETE FROM corporate_actions WHERE series_id = ? AND ex_date >= ?",
+            [series_id, first],
+        )
+        events = {(a.ex_date, a.kind): a.value for a in fetched.actions if a.ex_date >= first}
+        if not events:
+            return
+        self._conn.execute(
+            "INSERT INTO corporate_actions SELECT ?, unnest(?::DATE[]), unnest(?::TEXT[]), "
+            "unnest(?::DOUBLE[]), ?, ?::TIMESTAMP",
+            [
+                series_id,
+                [day for day, _ in events],
+                [kind for _, kind in events],
+                list(events.values()),
+                source,
+                ts,
+            ],
+        )
+
     # -- observations -------------------------------------------------------------------
 
     def observations(
@@ -487,18 +518,31 @@ class SeriesStore(NewsQueries, WorkspaceQueries, PortfolioQueries):
     # -- bars -------------------------------------------------------------------------
 
     def bars(self, series_id: str, start: date | None = None, end: date | None = None) -> list[Bar]:
+        """Daily bars with our own adjusted close. It is worked out over the whole history,
+        because dividends after `end` change it too."""
         with self._lock:
             rows = self._conn.execute(
-                """
-                SELECT bar_date, open, high, low, close, adj_close, volume FROM bars
-                WHERE series_id = ?
-                  AND (?::DATE IS NULL OR bar_date >= ?::DATE)
-                  AND (?::DATE IS NULL OR bar_date <= ?::DATE)
-                ORDER BY bar_date
-                """,
-                [series_id, start, start, end, end],
+                "SELECT bar_date, open, high, low, close, adj_close, volume FROM bars "
+                "WHERE series_id = ? ORDER BY bar_date",
+                [series_id],
             ).fetchall()
-        return [Bar(*row) for row in rows]
+        stored = [Bar(*row) for row in rows]
+        adjusted = adjusted_closes(stored, self.actions(series_id))
+        return [
+            replace(bar, adj_close=adj)
+            for bar, adj in zip(stored, adjusted, strict=True)
+            if (start is None or bar.date >= start) and (end is None or bar.date <= end)
+        ]
+
+    def actions(self, series_id: str) -> list[CorporateAction]:
+        """Dividends, capital gains and splits, oldest first."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT ex_date, kind, value FROM corporate_actions "
+                "WHERE series_id = ? ORDER BY ex_date, kind",
+                [series_id],
+            ).fetchall()
+        return [CorporateAction(*row) for row in rows]
 
     # -- across both kinds --------------------------------------------------------------
 

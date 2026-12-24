@@ -8,7 +8,8 @@ from collections.abc import Callable, Iterable
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
-from market_terminal.domain.models import IngestRun, SeriesDef, parse_frequency
+from market_terminal.domain.adjust import worst_difference
+from market_terminal.domain.models import FetchedSeries, IngestRun, SeriesDef, parse_frequency
 from market_terminal.domain.ports import SeriesProvider, SymbolLookup
 from market_terminal.store import DuplicateSeriesError, SeriesStore
 
@@ -16,6 +17,9 @@ log = logging.getLogger(__name__)
 
 # Re-fetch this far back on each run: providers revise recent values.
 REVISION_WINDOW = timedelta(days=7)
+
+# Warn when our adjusted close and the provider's differ by more than this.
+ADJUSTED_CLOSE_TOLERANCE = 0.005
 
 
 class IngestService:
@@ -84,6 +88,8 @@ class IngestService:
         rows = self._store.save(
             series_id, fetched, provider.source_label, self._now(), full=start is None
         )
+        if start is None:
+            self._check_adjusted_close(series_id, fetched)
         # Our own details win; the provider's only fill blanks.
         self._store.update_series(
             replace(
@@ -153,6 +159,17 @@ class IngestService:
             if ok is None or now - ok.finished_at >= max_age:
                 stale.append(s.series_id)
         return [self.ingest(sid) for sid in stale]
+
+    def _check_adjusted_close(self, series_id: str, fetched: FetchedSeries) -> None:
+        """Compare our adjusted close with the provider's: a gap points at a bad dividend."""
+        worst = worst_difference(fetched.bars, fetched.actions)
+        if worst is not None and worst[1] > ADJUSTED_CLOSE_TOLERANCE:
+            log.warning(
+                "%s: our adjusted close differs from the provider's by up to %.1f%% (%s)",
+                series_id,
+                worst[1] * 100,
+                worst[0],
+            )
 
     def _record(self, series_id: str, started: datetime, rows: int, error: str | None) -> IngestRun:
         run = IngestRun(
