@@ -9,6 +9,7 @@ from market_terminal.domain.models import (
     FetchedSeries,
     FlightRoute,
     FlightSnapshot,
+    SymbolDetails,
     SymbolInfo,
 )
 
@@ -26,6 +27,10 @@ class SeriesProvider(Protocol):
         ...
 
 
+class UnsupportedSymbolError(ValueError):
+    """The provider knows the symbol, but it is a type we don't support (e.g. an option)."""
+
+
 @runtime_checkable
 class SymbolLookup(Protocol):
     """A provider that can register arbitrary tickers on demand (e.g. yfinance)."""
@@ -34,8 +39,17 @@ class SymbolLookup(Protocol):
     source_label: str
 
     def lookup(self, symbol: str) -> SymbolInfo | None:
-        """Details for `symbol`, or None if the provider doesn't know it."""
+        """Details for `symbol`, or None if the provider doesn't know it. Raises
+        UnsupportedSymbolError if it is a type of instrument we have no class for."""
         ...
+
+
+@runtime_checkable
+class DetailsLookup(Protocol):
+    """A provider that can describe a ticker (company summary, sector). A separate, slower
+    request, so it is made only with full history downloads."""
+
+    def details(self, code: str) -> SymbolDetails: ...
 
 
 class NewsProvider(Protocol):

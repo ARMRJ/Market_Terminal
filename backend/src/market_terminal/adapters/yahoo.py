@@ -24,8 +24,10 @@ from market_terminal.domain.models import (
     Bar,
     CorporateAction,
     FetchedSeries,
+    SymbolDetails,
     SymbolInfo,
 )
+from market_terminal.domain.ports import UnsupportedSymbolError
 
 # Yahoo instrumentType -> our series-id class prefix.
 ASSET_CLASSES = {
@@ -40,12 +42,14 @@ ASSET_CLASSES = {
 
 
 class YahooClient(Protocol):
-    """The two yfinance calls we use; tests substitute a fake."""
+    """The yfinance calls we use; tests substitute a fake."""
 
     def history(self, symbol: str, start: date | None) -> Any:  # pandas.DataFrame
         ...
 
     def metadata(self, symbol: str) -> dict[str, Any]: ...
+
+    def info(self, symbol: str) -> dict[str, Any]: ...
 
 
 class _YFinanceClient:
@@ -83,6 +87,11 @@ class _YFinanceClient:
             return dict(ticker.get_history_metadata() or {})
         except YFTickerMissingError:
             return {}  # unknown ticker
+
+    def info(self, symbol: str) -> dict[str, Any]:
+        import yfinance as yf
+
+        return dict(yf.Ticker(symbol).info or {})
 
 
 def _number(value: Any) -> float | None:
@@ -145,9 +154,12 @@ def parse_metadata(symbol: str, md: dict[str, Any]) -> SymbolInfo | None:
     instrument = md.get("instrumentType")
     if not instrument or not md.get("currency"):
         return None  # Yahoo doesn't know this symbol
+    asset_class = ASSET_CLASSES.get(str(instrument).upper())
+    if asset_class is None:
+        raise UnsupportedSymbolError(f"{symbol} is a {instrument}, which isn't supported yet")
     return SymbolInfo(
         symbol=md.get("symbol") or symbol.upper(),
-        asset_class=ASSET_CLASSES.get(str(instrument).upper(), "EQ"),
+        asset_class=asset_class,
         title=md.get("longName") or md.get("shortName") or symbol.upper(),
         currency=str(md["currency"]).upper(),
         exchange=md.get("fullExchangeName") or md.get("exchangeName") or "",
@@ -170,3 +182,11 @@ class YahooFinance:
 
     def lookup(self, symbol: str) -> SymbolInfo | None:
         return parse_metadata(symbol, self._client.metadata(symbol.upper()))
+
+    def details(self, code: str) -> SymbolDetails:
+        info = self._client.info(code)
+        return SymbolDetails(
+            description=str(info.get("longBusinessSummary") or "").strip(),
+            sector=str(info.get("sector") or "").strip(),
+            industry=str(info.get("industry") or "").strip(),
+        )

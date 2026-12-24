@@ -6,6 +6,7 @@ contained here. All timestamps are UTC; DuckDB stores them without a zone.
 
 from __future__ import annotations
 
+import json
 import logging
 import threading
 from collections.abc import Iterable, Iterator
@@ -14,6 +15,7 @@ from dataclasses import replace
 from datetime import UTC, date, datetime
 from importlib import resources
 from pathlib import Path
+from typing import Any
 
 import duckdb
 
@@ -64,13 +66,18 @@ DATA_TABLES = ("observations", "observation_revisions", "bars", "corporate_actio
 
 _COLUMNS = (
     "series_id, provider, provider_code, title, unit, frequency, description, kind, currency, "
-    "source_name"
+    "source_name, attributes"
 )
 
 
 def _migrations() -> list[tuple[int, str]]:
     files = [f for f in resources.files(MIGRATIONS_PACKAGE).iterdir() if f.name.endswith(".sql")]
     return sorted((int(f.name.split("_", 1)[0]), f.read_text()) for f in files)
+
+
+def _series(row: tuple[Any, ...]) -> SeriesDef:
+    *fields, attributes = row
+    return SeriesDef(*fields, attributes=json.loads(attributes or "{}"))
 
 
 def _to_db(ts: datetime) -> datetime:
@@ -207,7 +214,8 @@ class SeriesStore(NewsQueries, WorkspaceQueries, PortfolioQueries):
                     f"already registered as {clash[0]}"
                 )
             self._conn.execute(
-                f"INSERT INTO series_registry ({_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                f"INSERT INTO series_registry ({_COLUMNS}) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [
                     series.series_id,
                     series.provider,
@@ -219,6 +227,7 @@ class SeriesStore(NewsQueries, WorkspaceQueries, PortfolioQueries):
                     series.kind,
                     series.currency,
                     series.source_name,
+                    json.dumps(series.attributes),
                 ],
             )
         return series
@@ -229,7 +238,7 @@ class SeriesStore(NewsQueries, WorkspaceQueries, PortfolioQueries):
             self._conn.execute(
                 """
                 UPDATE series_registry SET title = ?, unit = ?, frequency = ?, description = ?,
-                    currency = ?, source_name = ?
+                    currency = ?, source_name = ?, attributes = ?
                 WHERE series_id = ?
                 """,
                 [
@@ -239,6 +248,7 @@ class SeriesStore(NewsQueries, WorkspaceQueries, PortfolioQueries):
                     series.description,
                     series.currency,
                     series.source_name,
+                    json.dumps(series.attributes),
                     series.series_id,
                 ],
             )
@@ -257,7 +267,11 @@ class SeriesStore(NewsQueries, WorkspaceQueries, PortfolioQueries):
                 if (stored.provider, stored.provider_code) != (entry.provider, entry.provider_code):
                     self._switch_source(entry)
                 self.update_series(
-                    replace(entry, description=entry.description or stored.description)
+                    replace(
+                        entry,
+                        description=entry.description or stored.description,
+                        attributes={**stored.attributes, **entry.attributes},
+                    )
                 )
             except DuplicateSeriesError as exc:
                 log.warning("catalog: %s", exc)
@@ -310,7 +324,7 @@ class SeriesStore(NewsQueries, WorkspaceQueries, PortfolioQueries):
             rows = self._conn.execute(
                 f"SELECT {_COLUMNS} FROM series_registry ORDER BY series_id"
             ).fetchall()
-        return [SeriesDef(*row) for row in rows]
+        return [_series(row) for row in rows]
 
     def get_series(self, series_id: str) -> SeriesDef | None:
         return next((s for s in self.list_series() if s.series_id == series_id), None)

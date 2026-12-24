@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 
 from market_terminal.domain.models import IngestRun, SeriesDef
+from market_terminal.domain.ports import UnsupportedSymbolError
 from market_terminal.ingest import IngestService
 from market_terminal.store import AmbiguousSymbolError, DuplicateSeriesError, SeriesStore
 
@@ -36,6 +37,10 @@ class SeriesInfo(BaseModel):
     frequency: str
     #: Who supplies the series, e.g. "Bank of Canada". Known before the first fetch.
     source_name: str
+    #: Type of series, the id's prefix: EQ, ETF, FUND, CRYPTO, INDEX, FUT, FX, RATE, MACRO.
+    asset_class: str
+    #: Details only this type has: exchange, sector, industry, country, tenor, ...
+    attributes: dict[str, str]
     description: str
     #: Who supplied the stored values, e.g. ["Bank of Canada"]. Empty until first ingest.
     sources: list[str]
@@ -69,6 +74,11 @@ class SeriesData(BaseModel):
     points: list[Point]
     #: Daily bars for "bars" series, otherwise null.
     bars: list[BarOut] | None
+    #: Payouts per share by ex-date, and splits as new shares per old share. Empty for types
+    #: that have none.
+    dividends: list[Point]
+    capital_gains: list[Point]
+    splits: list[Point]
 
 
 class AddSeries(BaseModel):
@@ -110,6 +120,8 @@ def _info(store: SeriesStore, s: SeriesDef) -> SeriesInfo:
         currency=s.currency,
         frequency=s.frequency,
         source_name=s.source_name,
+        asset_class=s.asset_class,
+        attributes=s.attributes,
         description=s.description,
         sources=store.sources(s.series_id),
         first_date=first,
@@ -157,6 +169,8 @@ def add_series(body: AddSeries, ingest: IngestDep, store: StoreDep) -> SeriesInf
         raise HTTPException(422, "symbol is empty")
     try:
         series = ingest.register(symbol)
+    except UnsupportedSymbolError as exc:
+        raise HTTPException(422, str(exc)) from exc
     except (AmbiguousSymbolError, DuplicateSeriesError) as exc:
         raise HTTPException(409, str(exc)) from exc
     except Exception as exc:
@@ -190,12 +204,30 @@ def get_series(
             for b in store.bars(series.series_id, start, end)
         ]
         points = [Point(time=b.time, value=b.close) for b in bars]
-        return SeriesData(series=_info(store, series), points=points, bars=bars)
+        events: dict[str, list[Point]] = {"dividend": [], "capital_gain": [], "split": []}
+        for a in store.actions(series.series_id):
+            if (start is None or a.ex_date >= start) and (end is None or a.ex_date <= end):
+                events[a.kind].append(Point(time=a.ex_date, value=a.value))
+        return SeriesData(
+            series=_info(store, series),
+            points=points,
+            bars=bars,
+            dividends=events["dividend"],
+            capital_gains=events["capital_gain"],
+            splits=events["split"],
+        )
 
     points = [
         Point(time=o.date, value=o.value) for o in store.observations(series.series_id, start, end)
     ]
-    return SeriesData(series=_info(store, series), points=points, bars=None)
+    return SeriesData(
+        series=_info(store, series),
+        points=points,
+        bars=None,
+        dividends=[],
+        capital_gains=[],
+        splits=[],
+    )
 
 
 @router.post("/{series_id}/refresh", responses={404: {"description": "Unknown series"}})

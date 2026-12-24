@@ -69,6 +69,15 @@ class Bar:
     volume: float | None = None
 
 
+@dataclass(frozen=True)
+class SymbolDetails:
+    """Descriptive details of a ticker. Empty where the provider has none."""
+
+    description: str = ""
+    sector: str = ""
+    industry: str = ""
+
+
 ActionKind = Literal["dividend", "capital_gain", "split"]
 
 
@@ -113,6 +122,8 @@ class SeriesDef:
     kind: SeriesKind = "values"
     currency: str = ""
     source_name: str = ""  # who supplies it, for people, e.g. "Bank of Canada"
+    #: Details only this asset class has, e.g. {"sector": "Technology"}; see instruments.py.
+    attributes: dict[str, str] = field(default_factory=dict)
 
     @property
     def asset_class(self) -> str:

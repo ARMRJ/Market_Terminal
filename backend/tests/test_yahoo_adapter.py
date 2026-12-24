@@ -14,6 +14,7 @@ from market_terminal.adapters.yahoo import (
     parse_metadata,
 )
 from market_terminal.domain.models import CorporateAction
+from market_terminal.domain.ports import UnsupportedSymbolError
 
 
 def frame(rows: list[tuple[str, float, float, float, float, float, float]]) -> pd.DataFrame:
@@ -48,6 +49,11 @@ class FakeYahoo:
     def __init__(self, history: pd.DataFrame | None = None, meta: dict[str, Any] | None = None):
         self.history_frame = history if history is not None else AAPL
         self.meta = meta if meta is not None else AAPL_META
+        self.about: dict[str, Any] = {
+            "longBusinessSummary": "Makes phones.",
+            "sector": "Technology",
+            "industry": "Consumer Electronics",
+        }
         self.calls: list[tuple[str, date | None]] = []
 
     def history(self, symbol: str, start: date | None) -> pd.DataFrame:
@@ -56,6 +62,9 @@ class FakeYahoo:
 
     def metadata(self, symbol: str) -> dict[str, Any]:
         return self.meta
+
+    def info(self, symbol: str) -> dict[str, Any]:
+        return self.about
 
 
 def test_parses_bars_by_exchange_date_sorted() -> None:
@@ -99,12 +108,16 @@ def test_empty_frame_gives_no_bars() -> None:
         ("ETF", "ETF:AAPL"),
         ("CRYPTOCURRENCY", "CRYPTO:AAPL"),
         ("INDEX", "INDEX:AAPL"),
-        ("SOMETHING_NEW", "EQ:AAPL"),
     ],
 )
 def test_metadata_maps_asset_class(instrument: str, expected_id: str) -> None:
     info = parse_metadata("aapl", {**AAPL_META, "instrumentType": instrument})
     assert info is not None and info.series_id == expected_id
+
+
+def test_unsupported_instrument_is_refused_not_called_a_stock() -> None:
+    with pytest.raises(UnsupportedSymbolError, match="OPTION"):
+        parse_metadata("AAPL270115C00250000", {**AAPL_META, "instrumentType": "OPTION"})
 
 
 def test_metadata_fields() -> None:

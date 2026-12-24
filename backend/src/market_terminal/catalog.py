@@ -7,8 +7,16 @@ nothing else in the app changes.
 from market_terminal.domain.models import SeriesDef
 
 
-def _boc(series_id: str, code: str, title: str, unit: str, frequency: str, desc: str) -> SeriesDef:
-    return SeriesDef(series_id, "boc", code, title, unit, frequency, desc)
+def _boc(
+    series_id: str,
+    code: str,
+    title: str,
+    unit: str,
+    frequency: str,
+    desc: str,
+    **attributes: str,
+) -> SeriesDef:
+    return SeriesDef(series_id, "boc", code, title, unit, frequency, desc, attributes=attributes)
 
 
 # Bank of Canada Valet, ECB SDMX and Statistics Canada vector codes below were entered from
@@ -46,6 +54,8 @@ CATALOG: list[SeriesDef] = [
         "Percent",
         "Daily",
         "Bank of Canada target for the overnight rate.",
+        country="Canada",
+        tenor="Overnight",
     ),
     _boc(
         "RATE:CA.CORRA",
@@ -54,6 +64,8 @@ CATALOG: list[SeriesDef] = [
         "Percent",
         "Business daily",
         "Canadian Overnight Repo Rate Average.",
+        country="Canada",
+        tenor="Overnight",
     ),
     _boc(
         "RATE:CA.GOV2Y",
@@ -62,6 +74,8 @@ CATALOG: list[SeriesDef] = [
         "Percent",
         "Business daily",
         "Government of Canada benchmark bond yield, 2 year.",
+        country="Canada",
+        tenor="2Y",
     ),
     _boc(
         "RATE:CA.GOV5Y",
@@ -70,6 +84,8 @@ CATALOG: list[SeriesDef] = [
         "Percent",
         "Business daily",
         "Government of Canada benchmark bond yield, 5 year.",
+        country="Canada",
+        tenor="5Y",
     ),
     _boc(
         "RATE:CA.GOV10Y",
@@ -78,6 +94,8 @@ CATALOG: list[SeriesDef] = [
         "Percent",
         "Business daily",
         "Government of Canada benchmark bond yield, 10 year.",
+        country="Canada",
+        tenor="10Y",
     ),
     SeriesDef(
         "FX:EURUSD",
@@ -96,6 +114,7 @@ CATALOG: list[SeriesDef] = [
         "Percent",
         "Daily",
         "ECB main refinancing operations fixed rate.",
+        attributes={"country": "Euro area", "tenor": "1W"},
     ),
     SeriesDef(
         "MACRO:EU.HICP",
@@ -105,6 +124,7 @@ CATALOG: list[SeriesDef] = [
         "Percent",
         "Monthly",
         "Euro area headline HICP, annual rate of change.",
+        attributes={"country": "Euro area", "seasonal_adjustment": "Not adjusted"},
     ),
     # Statistics Canada: provider_code is the vector id; the table is in the description.
     SeriesDef(
@@ -115,6 +135,7 @@ CATALOG: list[SeriesDef] = [
         "Index, 2002=100",
         "Monthly",
         "Consumer Price Index, all-items, Canada, not seasonally adjusted (table 18-10-0004).",
+        attributes={"country": "Canada", "seasonal_adjustment": "Not adjusted"},
     ),
     SeriesDef(
         "MACRO:CA.UNEMP",
@@ -125,6 +146,7 @@ CATALOG: list[SeriesDef] = [
         "Monthly",
         "Labour Force Survey, unemployment rate, 15 years and over, seasonally adjusted "
         "(table 14-10-0287).",
+        attributes={"country": "Canada", "seasonal_adjustment": "Seasonally adjusted"},
     ),
     SeriesDef(
         "MACRO:CA.GDP",
@@ -135,5 +157,9 @@ CATALOG: list[SeriesDef] = [
         "Monthly",
         "GDP at basic prices, all industries, seasonally adjusted at annual rates "
         "(table 36-10-0434).",
+        attributes={
+            "country": "Canada",
+            "seasonal_adjustment": "Seasonally adjusted at annual rates",
+        },
     ),
 ]

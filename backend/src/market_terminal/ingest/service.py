@@ -9,8 +9,9 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 from market_terminal.domain.adjust import worst_difference
+from market_terminal.domain.instruments import check_details, class_for
 from market_terminal.domain.models import FetchedSeries, IngestRun, SeriesDef, parse_frequency
-from market_terminal.domain.ports import SeriesProvider, SymbolLookup
+from market_terminal.domain.ports import DetailsLookup, SeriesProvider, SymbolLookup
 from market_terminal.store import DuplicateSeriesError, SeriesStore
 
 log = logging.getLogger(__name__)
@@ -20,6 +21,9 @@ REVISION_WINDOW = timedelta(days=7)
 
 # Warn when our adjusted close and the provider's differ by more than this.
 ADJUSTED_CLOSE_TOLERANCE = 0.005
+
+# Asset classes whose provider has a written description.
+DESCRIBED = {"EQ", "ETF", "FUND"}
 
 
 class IngestService:
@@ -90,6 +94,7 @@ class IngestService:
         )
         if start is None:
             self._check_adjusted_close(series_id, fetched)
+            series = self._with_details(series, provider)
         # Our own details win; the provider's only fill blanks.
         self._store.update_series(
             replace(
@@ -129,11 +134,12 @@ class IngestService:
                 title=info.title,
                 unit=info.currency,
                 frequency="Daily",
-                description=info.exchange,
                 kind="bars",
                 currency=info.currency,
                 source_name=provider.source_label,
+                attributes={"exchange": info.exchange} if info.exchange else {},
             )
+            check_details(series)
             try:
                 series = self._store.add_series(series)
             except DuplicateSeriesError:
@@ -144,7 +150,7 @@ class IngestService:
                 return known
             log.info("registered %s from %s", series.series_id, provider.name)
             self.ingest(series.series_id)
-            return series
+            return self._store.get_series(series.series_id)  # with the details it fetched
         return None
 
     def ingest_all(self) -> list[IngestRun]:
@@ -159,6 +165,27 @@ class IngestService:
             if ok is None or now - ok.finished_at >= max_age:
                 stale.append(s.series_id)
         return [self.ingest(sid) for sid in stale]
+
+    def _with_details(self, series: SeriesDef, provider: SeriesProvider) -> SeriesDef:
+        """Add the company summary, sector and industry, if the provider has them. Nice to
+        have: a failure is logged and the series is left as it was."""
+        if series.asset_class not in DESCRIBED or not isinstance(provider, DetailsLookup):
+            return series
+        try:
+            found = provider.details(series.provider_code)
+        except Exception as exc:
+            log.warning("no description for %s: %s", series.series_id, exc)
+            return series
+        known = class_for(series.series_id).detail_names
+        extra = {"sector": found.sector, "industry": found.industry}
+        return replace(
+            series,
+            description=found.description or series.description,
+            attributes={
+                **series.attributes,
+                **{name: value for name, value in extra.items() if value and name in known},
+            },
+        )
 
     def _check_adjusted_close(self, series_id: str, fetched: FetchedSeries) -> None:
         """Compare our adjusted close with the provider's: a gap points at a bad dividend."""
