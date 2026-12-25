@@ -1,8 +1,10 @@
 import { AlertTriangle, MapPin, Search } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import { cn } from '@/lib/utils'
+import { inRadarArea, modeForTemperature, radarMode } from '@/radar/radar'
 import { usePanelValue } from '../panelState'
 import { registerScreen, type ScreenProps } from '../registry'
+import { RadarPanel } from './RadarPanel'
 import { usePlaces, useWeather } from './useWeather'
 import {
   type Alerts,
@@ -297,6 +299,8 @@ function Picker({ places, onPick }: { places: Place[]; onPick(p: Place): void })
 
 function WxScreen(props: ScreenProps) {
   const query = placeQuery(props.args)
+  // Until the user picks one, the radar follows the temperature: rain or snow.
+  const [savedRadar, setSavedRadar] = usePanelValue<string>(props, 'radar', 'auto')
   const [saved, setSaved] = usePanelValue(props, 'place', NOTHING_SAVED)
   const picked = savedPlace(saved, query)
   const search = usePlaces(query, picked === null)
@@ -337,7 +341,24 @@ function WxScreen(props: ScreenProps) {
         )}
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,520px),1fr))] items-start gap-x-4">
           <Hours weather={weather} place={place} />
-          <Days weather={weather} place={place} />
+          <div>
+            {inRadarArea(place) ? (
+              <RadarPanel
+                place={place}
+                mode={
+                  savedRadar === 'auto'
+                    ? modeForTemperature(weather.current?.temperature)
+                    : radarMode(savedRadar)
+                }
+                onMode={setSavedRadar}
+              />
+            ) : (
+              <p className="border-b border-border px-2 py-1 text-2xs text-fg-subtle">
+                Radar is only available for Canada and the continental US
+              </p>
+            )}
+            <Days weather={weather} place={place} />
+          </div>
         </div>
       </div>
     )
@@ -398,6 +419,6 @@ function WxScreen(props: ScreenProps) {
 registerScreen({
   mnemonic: 'WX',
   title: 'Weather',
-  description: 'Conditions, 48 hours, 14 days and alerts for a place, e.g. MONTREAL WX',
+  description: 'Conditions, radar, 48 hours, 14 days and alerts for a place, e.g. MONTREAL WX',
   component: WxScreen,
 })

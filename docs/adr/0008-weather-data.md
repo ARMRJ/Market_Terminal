@@ -3,7 +3,7 @@
 Status: accepted (2026-12-24)
 
 ## Context
-The user wants weather in the terminal: radar on the flight map (FLY) and a forecast screen (WX). Environment and Climate Change Canada (ECCC) is the preferred source, but it covers Canada only and leaves out some fields. Use is personal.
+The user wants weather in the terminal: radar on the flight map (FLY) and a forecast screen (WX, which also shows radar around the place). Environment and Climate Change Canada (ECCC) is the preferred source, but it covers Canada only and leaves out some fields. Use is personal.
 
 ## Decision
 - **Sources**, both free and without a key:

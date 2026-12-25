@@ -1,23 +1,14 @@
 /**
- * Live aircraft map for FLY, on MapLibre GL (docs/adr/0005). Everything MapLibre-specific
- * lives in this module; the screen speaks in Flight and View.
+ * Live aircraft map for FLY, on the shared MapLibre map (baseMap.ts, docs/adr/0005); the screen speaks in Flight and View.
  *
  * Planes are one GeoJSON symbol layer (WebGL, fine for the ~10k aircraft of a world view),
  * rotated to their track and coloured by altitude band. Between polls their positions are
  * dead-reckoned a few times a second so they move instead of jumping every poll.
  */
-import {
-  type GeoJSONSource,
-  type LayerSpecification,
-  Map as MapLibre,
-  type StyleSpecification,
-  setWorkerUrl,
-} from 'maplibre-gl'
-import 'maplibre-gl/dist/maplibre-gl.css'
+
 import type { FeatureCollection, Point } from 'geojson'
-// MapLibre looks for its worker next to its own bundle, which Vite moves (pre-bundling in
-// dev, hashing in builds). Hand it the worker file's real URL instead.
-import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
+import type { GeoJSONSource, LayerSpecification } from 'maplibre-gl'
+import type { RadarLayers } from '@/radar/radar'
 import {
   ALTITUDE_BANDS,
   altitudeBand,
@@ -26,23 +17,13 @@ import {
   type Flight,
   type View,
 } from '@/screens/fly/flights'
-import { isOwnApi } from '@/screens/fly/radar'
-import { sessionToken, TOKEN_HEADER } from '@/shell/api'
+import { createBaseMap } from './baseMap'
 import type { ChartTheme } from './theme'
-
-/** Free dark vector basemap (CARTO, OpenStreetMap data); no key. */
-const BASEMAP_URL = 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json'
-setWorkerUrl(workerUrl)
 
 const SOURCE = 'flights'
 const PLANES = 'flights-planes'
 const SELECTED = 'flights-selected'
 const LABELS = 'flights-labels'
-/** Radar sources and layers are named after their tile address. */
-const RADAR_PREFIX = 'radar:'
-const RADAR_OPACITY = 0.6
-/** Roughly the area of the North American composite: no requests for tiles outside it. */
-const RADAR_BOUNDS: [number, number, number, number] = [-180, 10, -40, 85]
 /** How often planes are moved between polls; slower when there are many. */
 const TICK_MS = 250
 const TICK_MS_BUSY = 1000
@@ -56,16 +37,6 @@ export interface FlightMapOptions {
   onView(view: View): void
   /** The basemap couldn't load (offline): planes still show on a plain background. */
   onBasemapError?(message: string): void
-  /** A radar tile couldn't load. */
-  onRadarError?(): void
-}
-
-export interface RadarLayers {
-  /** Tile addresses of the frames to keep loaded, with {z}/{x}/{y}. */
-  tiles: string[]
-  /** The one to show. */
-  current: string
-  maxZoom: number
 }
 
 export interface FlightMap {
@@ -141,16 +112,6 @@ function planeImage(color: string, outline: string): ImageData {
   return ctx.getImageData(0, 0, size, size)
 }
 
-function fallbackStyle(theme: ChartTheme): StyleSpecification {
-  return {
-    version: 8,
-    sources: {},
-    layers: [
-      { id: 'background', type: 'background', paint: { 'background-color': theme.background } },
-    ],
-  }
-}
-
 /** The font the basemap's own labels use, so ours load from the same glyph server. */
 function basemapFont(layers: readonly LayerSpecification[]): string[] | null {
   for (const layer of layers) {
@@ -166,31 +127,16 @@ export function createFlightMap(
   theme: ChartTheme,
   options: FlightMapOptions,
 ): FlightMap {
-  const map = new MapLibre({
-    container,
-    style: BASEMAP_URL,
+  const base = createBaseMap(container, theme, {
     center: options.center ?? [-76, 45],
     zoom: options.zoom ?? 5.5,
-    attributionControl: { compact: true },
-    dragRotate: false,
-    pitchWithRotate: false,
-    touchPitch: false,
-    // Our API wants the session token; nobody else may see it.
-    transformRequest: (url) =>
-      isOwnApi(url, window.location.origin)
-        ? sessionToken().then((token) => ({
-            url,
-            headers: token ? { [TOKEN_HEADER]: token } : {},
-          }))
-        : undefined,
+    onBasemapError: options.onBasemapError,
   })
-  map.touchZoomRotate.disableRotation()
+  const { map } = base
 
   let flights: readonly Flight[] = []
   let selected: string | null = null
-  let radar: RadarLayers | null = null
   let ready = false
-  let fellBack = false
   let timer: ReturnType<typeof setTimeout> | undefined
 
   const colors = bandColors(theme)
@@ -236,63 +182,6 @@ export function createFlightMap(
     if (!ready) return
     map.setFilter(SELECTED, ['==', ['get', 'id'], selected ?? ''])
   }
-
-  /** Every kept frame is its own layer, loaded but transparent, so playing doesn't flicker. */
-  function applyRadar() {
-    if (!ready) return
-    const wanted = new Set(radar?.tiles.map((t) => RADAR_PREFIX + t))
-    for (const id of Object.keys(map.getStyle().sources)) {
-      if (!id.startsWith(RADAR_PREFIX) || wanted.has(id)) continue
-      map.removeLayer(id)
-      map.removeSource(id)
-    }
-    if (!radar) return
-    for (const tiles of radar.tiles) {
-      const id = RADAR_PREFIX + tiles
-      const opacity = tiles === radar.current ? RADAR_OPACITY : 0
-      if (map.getLayer(id)) {
-        map.setPaintProperty(id, 'raster-opacity', opacity)
-        continue
-      }
-      map.addSource(id, {
-        type: 'raster',
-        tiles: [tiles],
-        tileSize: 256,
-        maxzoom: radar.maxZoom,
-        bounds: RADAR_BOUNDS,
-      })
-      map.addLayer(
-        {
-          id,
-          type: 'raster',
-          source: id,
-          paint: {
-            'raster-opacity': opacity,
-            'raster-opacity-transition': { duration: 0 },
-            'raster-fade-duration': 0,
-          },
-        },
-        SELECTED, // the lowest plane layer
-      )
-    }
-  }
-
-  map.on('error', (e) => {
-    const source = (e as { sourceId?: string }).sourceId
-    if (source?.startsWith(RADAR_PREFIX)) {
-      options.onRadarError?.()
-      return
-    }
-    // The basemap style itself failed (offline, blocked): carry on without it. Errors for
-    // other URLs (a tile, a sprite) aren't fatal; a network failure carries no URL.
-    const url = (e.error as { url?: string } | undefined)?.url
-    if (url && url !== BASEMAP_URL) return
-    if (!map.isStyleLoaded() && !fellBack && !ready) {
-      fellBack = true
-      options.onBasemapError?.(e.error?.message || 'Basemap unavailable')
-      map.setStyle(fallbackStyle(theme))
-    }
-  })
 
   map.on('load', () => {
     for (const [band, color] of Object.entries(colors)) {
@@ -348,7 +237,7 @@ export function createFlightMap(
     }
     ready = true
     applySelection()
-    applyRadar()
+    base.startRadar(SELECTED) // the lowest plane layer
     draw()
     reportView()
     tick()
@@ -378,10 +267,6 @@ export function createFlightMap(
     map.getCanvas().style.cursor = ''
   })
 
-  // Follow the panel's size: the workspace grid resizes panels without a window resize.
-  const resize = new ResizeObserver(() => map.resize())
-  resize.observe(container)
-
   return {
     setFlights(next) {
       flights = next
@@ -391,17 +276,13 @@ export function createFlightMap(
       selected = icao24
       applySelection()
     },
-    setRadar(next) {
-      radar = next
-      applyRadar()
-    },
+    setRadar: base.setRadar,
     focus(lon, lat, minZoom = 7) {
       map.flyTo({ center: [lon, lat], zoom: Math.max(map.getZoom(), minZoom), essential: true })
     },
     destroy() {
       clearTimeout(timer)
-      resize.disconnect()
-      map.remove()
+      base.destroy()
     },
   }
 }

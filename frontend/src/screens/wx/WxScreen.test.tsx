@@ -9,6 +9,8 @@ import './WxScreen'
 import type { Place, Weather } from './weather'
 
 const GET = vi.hoisted(() => vi.fn())
+const createPlaceMap = vi.hoisted(() => vi.fn())
+vi.mock('@/charts/placeMap', () => ({ createPlaceMap })) // jsdom has no WebGL
 vi.mock('@/api/client', () => ({ api: { GET }, errorMessage: (_: unknown, f: string) => f }))
 
 const uk: Place = {
@@ -21,7 +23,14 @@ const uk: Place = {
   lon: -0.13,
   timezone: 'Europe/London',
 }
-const ontario: Place = { ...uk, id: 2, region: 'Ontario', country: 'Canada', country_code: 'CA' }
+const ontario: Place = {
+  ...uk,
+  id: 2,
+  region: 'Ontario',
+  country: 'Canada',
+  country_code: 'CA',
+  timezone: 'America/Toronto',
+}
 
 const weather: Weather = {
   current: {
@@ -68,10 +77,21 @@ function Panel({ args }: { args: string[] }) {
   )
 }
 
+const FRAME = Date.parse('2026-12-24T17:36:00Z') / 1000
+const setRadar = vi.fn()
+const destroy = vi.fn()
+
 function show(args: string[], places: Place[]) {
   GET.mockImplementation(async (path: string) => ({
-    data: path.endsWith('/places') ? { places, error: null } : weather,
+    data: path.endsWith('/places')
+      ? { places, error: null }
+      : path.includes('/radar/')
+        ? path.endsWith('.png')
+          ? undefined
+          : { kind: 'rain', frames: [FRAME - 360, FRAME], max_zoom: 8, source: 'EC', error: null }
+        : weather,
   }))
+  createPlaceMap.mockReturnValue({ setRadar, destroy })
   render(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
@@ -81,7 +101,9 @@ function show(args: string[], places: Place[]) {
   )
 }
 
-afterEach(() => GET.mockReset())
+afterEach(() => {
+  for (const mock of [GET, createPlaceMap, setRadar, destroy]) mock.mockReset()
+})
 
 describe('WX', () => {
   it('asks which place when several match, then shows the one picked', async () => {
@@ -101,6 +123,25 @@ describe('WX', () => {
     expect(screen.getByText('Alerts unavailable')).toBeTruthy()
     expect(screen.queryByText('No alerts in force')).toBeNull()
     expect(screen.getByText('Could not reach EC')).toBeTruthy()
+  })
+
+  it('shows radar around the place, newest image first, until switched off', async () => {
+    show(['LONDON'], [ontario])
+    expect(await screen.findByText(/^12:36/)).toBeTruthy() // the place's own time
+    expect(createPlaceMap.mock.calls[0]?.[2]).toEqual({ lat: ontario.lat, lon: ontario.lon })
+    const shown = setRadar.mock.calls.at(-1)?.[0]
+    expect(shown.tiles).toHaveLength(1)
+    expect(shown.current).toContain(`/api/weather/radar/rain/${FRAME}/`)
+    await userEvent.click(screen.getByRole('button', { name: 'Snow' }))
+    expect(setRadar.mock.calls.at(-1)?.[0].current).toContain('/radar/snow/')
+    await userEvent.click(screen.getByRole('button', { name: 'Off' }))
+    expect(destroy).toHaveBeenCalled()
+  })
+
+  it('has no radar outside its area', async () => {
+    show(['LONDON'], [uk])
+    expect(await screen.findByText(/Radar is only available/)).toBeTruthy()
+    expect(createPlaceMap).not.toHaveBeenCalled()
   })
 
   it('says when nothing matches', async () => {

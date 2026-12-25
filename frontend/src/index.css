@@ -83,7 +83,7 @@
   }
 }
 
-/* MapLibre controls (FLY) in the terminal's colours. Unlayered so they beat the library CSS. */
+/* MapLibre controls (FLY, WX) in the terminal's colours. Unlayered so they beat the library CSS. */
 .maplibregl-ctrl.maplibregl-ctrl-attrib {
   background: color-mix(in srgb, var(--color-surface) 85%, transparent);
   color: var(--color-fg-subtle);
@@ -93,5 +93,16 @@
   color: var(--color-fg-muted);
 }
 .maplibregl-ctrl-attrib-button {
+  filter: invert(0.7);
+}
+.maplibregl-ctrl.maplibregl-ctrl-group {
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border-strong);
+  box-shadow: none;
+}
+.maplibregl-ctrl-group button + button {
+  border-top-color: var(--color-border-strong);
+}
+.maplibregl-ctrl-group .maplibregl-ctrl-icon {
   filter: invert(0.7);
 }

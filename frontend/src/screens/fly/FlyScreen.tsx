@@ -1,10 +1,14 @@
-import { AlertTriangle, Pause, Plane, Play, Search, X } from 'lucide-react'
+import { AlertTriangle, Plane, Search, X } from 'lucide-react'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { api, errorMessage } from '@/api/client'
 import { altitudeLegend, createFlightMap, type FlightMap } from '@/charts/flightMap'
 import { readChartTheme } from '@/charts/theme'
 import { Segmented } from '@/components/ui/segmented'
 import { cn } from '@/lib/utils'
+import { RadarControls } from '@/radar/RadarControls'
+import { RadarLegend } from '@/radar/RadarLegend'
+import { radarMode } from '@/radar/radar'
+import { useRadarLayer } from '@/radar/useRadarLayer'
 import { formatNumber } from '../mon/watchlist'
 import { usePanelValue } from '../panelState'
 import { registerScreen, type ScreenProps } from '../registry'
@@ -22,17 +26,8 @@ import {
   roundView,
   type View,
 } from './flights'
-import { RadarLegend } from './RadarLegend'
 import { RouteSection, useFlightRoute } from './RouteSection'
-import { isStale, type RadarMode, radarMode, radarTileUrl } from './radar'
 import { useFlights } from './useFlights'
-import { useRadar } from './useRadar'
-
-const RADAR_MODES = [
-  { value: 'off', label: 'Off', title: 'No radar' },
-  { value: 'rain', label: 'Rain', title: 'Radar as rain rate, mm/h (North America)' },
-  { value: 'snow', label: 'Snow', title: 'Radar as snowfall rate, cm/h (North America)' },
-] as const
 
 const POLLS = [
   { value: '5', label: '5s', title: 'Needs an OpenSky API client (MT_OPENSKY_CLIENT_ID)' },
@@ -180,9 +175,8 @@ function FlyScreen(props: ScreenProps) {
   const [basemapError, setBasemapError] = useState<string | null>(null)
   const [savedRadar, setSavedRadar] = usePanelValue<string>(props, 'radar', 'off')
   const mode = radarMode(savedRadar)
-  const [playing, setPlaying] = useState(false)
-  const [tileError, setTileError] = useState(false)
-  const radar = useRadar(mode, playing)
+  const [flightMap, setFlightMap] = useState<FlightMap | null>(null)
+  const radar = useRadarLayer(flightMap, mode)
   const lastSeen = useRef<Flight | null>(null)
 
   useEffect(() => {
@@ -207,13 +201,14 @@ function FlyScreen(props: ScreenProps) {
         }, VIEW_DEBOUNCE_MS)
       },
       onBasemapError: setBasemapError,
-      onRadarError: () => setTileError(true),
     })
     mapRef.current = map
+    setFlightMap(map)
     return () => {
       clearTimeout(debounce)
       map.destroy()
       mapRef.current = null
+      setFlightMap(null)
     }
   }, [theme])
 
@@ -239,24 +234,6 @@ function FlyScreen(props: ScreenProps) {
   useEffect(() => {
     mapRef.current?.select(selected)
   }, [selected])
-
-  const radarFrames = radar.frames.join()
-  const radarZoom = radar.data?.max_zoom ?? 0
-  useEffect(() => {
-    if (mode === 'off' || !radarFrames || radar.current === undefined) {
-      mapRef.current?.setRadar(null)
-      return
-    }
-    const address = (frame: number) => radarTileUrl(window.location.origin, mode, frame)
-    mapRef.current?.setRadar({
-      tiles: radarFrames.split(',').map((f) => address(Number(f))),
-      current: address(radar.current),
-      maxZoom: radarZoom,
-    })
-  }, [mode, radarFrames, radar.current, radarZoom])
-  // A missed tile is worth a warning until the next image or mode change.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: these are the triggers
-  useEffect(() => setTileError(false), [mode, radar.data?.frames.at(-1)])
 
   /** Select and fly to the flight matching `query`: from the loaded area first, else from
    * one worldwide request. Returns a message for the user, or null when found. */
@@ -287,11 +264,6 @@ function FlyScreen(props: ScreenProps) {
     ? `retry in ${formatNumber(Math.ceil(data.retry_after / 60), 0)} min`
     : null
 
-  const radarError =
-    mode === 'off' ? null : (radar.error ?? (tileError ? 'some radar tiles could not load' : null))
-  const newest = radar.data?.frames.at(-1)
-  const radarStale = newest !== undefined && isStale(newest, Date.now() / 1000)
-
   return (
     <div className="flex h-full min-w-0 flex-col overflow-hidden">
       <div className="flex h-8 min-w-0 shrink-0 items-center gap-4 overflow-hidden whitespace-nowrap border-b border-border px-2">
@@ -314,35 +286,12 @@ function FlyScreen(props: ScreenProps) {
             </span>
           ))}
         </div>
-        <div className="flex items-center gap-1.5">
-          <span className="text-2xs uppercase tracking-wider text-fg-subtle">Radar</span>
-          <Segmented<RadarMode>
-            label="Radar"
-            options={RADAR_MODES}
-            value={mode}
-            onChange={setSavedRadar}
-          />
-          {mode !== 'off' && (
-            <>
-              <button
-                type="button"
-                aria-label={playing ? 'Stop radar loop' : 'Play the last hour of radar'}
-                title={playing ? 'Stop' : 'Play the last hour'}
-                onClick={() => setPlaying(!playing)}
-                className="grid size-5 place-items-center rounded-sm text-fg-muted hover:bg-surface-3 hover:text-fg"
-              >
-                {playing ? <Pause size={11} /> : <Play size={11} />}
-              </button>
-              <span
-                className={cn('num text-2xs', radarStale ? 'text-warn' : 'text-fg')}
-                title={radarStale ? 'The newest radar image is over 30 minutes old' : 'Image time'}
-              >
-                {clock(radar.current).slice(0, 5)}
-                {radarStale && ' old'}
-              </span>
-            </>
-          )}
-        </div>
+        <RadarControls
+          mode={mode}
+          onMode={setSavedRadar}
+          layer={radar}
+          formatTime={(t) => clock(t).slice(0, 5)}
+        />
         <div className="ml-auto flex items-center gap-2">
           <FlightSearch onSearch={locate} />
           {query.isFetching && <span className="size-1.5 animate-pulse rounded-full bg-accent" />}
@@ -354,7 +303,7 @@ function FlyScreen(props: ScreenProps) {
           />
         </div>
       </div>
-      {(error || basemapError || radarError) && (
+      {(error || basemapError || radar.error) && (
         <p className="flex shrink-0 items-center gap-1.5 border-b border-border bg-surface-2 px-2 py-1 text-2xs text-fg-muted">
           <AlertTriangle size={12} className="shrink-0 text-down" />
           <span className="truncate">
@@ -362,7 +311,7 @@ function FlyScreen(props: ScreenProps) {
               error,
               waiting,
               basemapError && `Map: ${basemapError}`,
-              radarError && `Radar: ${radarError}`,
+              radar.error && `Radar: ${radar.error}`,
             ]
               .filter(Boolean)
               .join(' · ')}
@@ -381,7 +330,7 @@ function FlyScreen(props: ScreenProps) {
         {mode !== 'off' && <RadarLegend kind={mode} />}
         <span className="pointer-events-none absolute bottom-1 left-2 text-2xs text-fg-subtle">
           {data?.source ?? 'OpenSky Network'}
-          {mode !== 'off' && radar.data && ` · Radar: ${radar.data.source}`}
+          {mode !== 'off' && radar.source && ` · Radar: ${radar.source}`}
         </span>
       </div>
     </div>
