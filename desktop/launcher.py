@@ -33,6 +33,7 @@ VITE_URL = "http://127.0.0.1:5173"
 DEV_API_PORT = 8765  # must match frontend/vite.config.ts
 STARTUP_TIMEOUT_S = 15
 VITE_TIMEOUT_S = 30
+EXPORT_TIMEOUT_S = 120
 BACKGROUND = "#0d1015"  # --color-bg; avoids a white flash before the page paints
 
 
@@ -43,8 +44,9 @@ class Bridge:
     Data never goes through here: the page uses the HTTP API like any other client.
     """
 
-    def __init__(self, token: str) -> None:
+    def __init__(self, token: str, port: int) -> None:
         self._token = token
+        self._port = port
         self._window: webview.Window | None = None
         self._maximized = False
 
@@ -83,6 +85,45 @@ class Bridge:
         if urllib.parse.urlparse(url).scheme not in ("http", "https"):
             return False
         return webbrowser.open(url)
+
+    def save_export(self, query: str, filename: str) -> str | None:
+        """Ask where to save an Excel export, then download it there from our own API (the
+        webview has no downloads). `query` is the query string of /api/export/series.xlsx.
+        Returns the path written, or None if cancelled. Errors reach the page as a rejected
+        promise."""
+        if not self._window:
+            return None
+        chosen = self._window.create_file_dialog(
+            webview.FileDialog.SAVE,
+            directory=str(Path.home()),
+            save_filename=filename,
+            file_types=("Excel workbook (*.xlsx)",),
+        )
+        if not chosen or not chosen[0]:
+            return None
+        request = urllib.request.Request(
+            f"http://127.0.0.1:{self._port}/api/export/series.xlsx?{query}",
+            headers={TOKEN_HEADER: self._token},
+        )
+        with urllib.request.urlopen(request, timeout=EXPORT_TIMEOUT_S) as response:
+            content = response.read()
+        return str(write_new_file(Path(chosen[0]), content))
+
+
+def write_new_file(path: Path, content: bytes) -> Path:
+    """Write an .xlsx without ever replacing a file: the GTK dialog doesn't ask before
+    overwriting, so a taken name becomes "name (2).xlsx"."""
+    if path.suffix.lower() != ".xlsx":
+        path = path.with_name(path.name + ".xlsx")
+    stem, n = path.stem, 2
+    while True:
+        try:
+            with path.open("xb") as file:
+                file.write(content)
+            return path
+        except FileExistsError:
+            path = path.with_name(f"{stem} ({n}).xlsx")
+            n += 1
 
 
 def configure_webkit(*, x11: bool, dmabuf: bool) -> None:
@@ -181,7 +222,7 @@ def main() -> None:
     wait_until_healthy(port, token)
     vite = ensure_vite() if args.dev else None
 
-    bridge = Bridge(token)
+    bridge = Bridge(token, port)
     window = webview.create_window(
         "Market Terminal",
         VITE_URL if args.dev else f"http://127.0.0.1:{port}/",

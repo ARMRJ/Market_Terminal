@@ -18,7 +18,17 @@ from market_terminal.adapters.eccc import EnvironmentCanada
 from market_terminal.adapters.open_meteo import OpenMeteo
 from market_terminal.adapters.opensky import OpenSky
 from market_terminal.adapters.rss import RssFeeds
-from market_terminal.api import flights, health, news, portfolio, quotes, series, weather, workspace
+from market_terminal.api import (
+    export,
+    flights,
+    health,
+    news,
+    portfolio,
+    quotes,
+    series,
+    weather,
+    workspace,
+)
 from market_terminal.catalog import CATALOG
 from market_terminal.config import Settings
 from market_terminal.domain.ports import FlightSource, NewsProvider, RouteSource, SeriesProvider
@@ -116,6 +126,7 @@ def create_app(
     app.include_router(health.router, prefix="/api")
     app.include_router(series.router, prefix="/api")
     app.include_router(quotes.router, prefix="/api")
+    app.include_router(export.router, prefix="/api")
     app.include_router(flights.router, prefix="/api")
     app.include_router(weather.router, prefix="/api")
     app.include_router(news.router, prefix="/api")

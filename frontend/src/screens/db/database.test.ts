@@ -1,5 +1,14 @@
-import type { SeriesInfo } from '@/api/client'
-import { filterSeries, hasProblem, statusOf, usageWarning } from './database'
+import type { SeriesData, SeriesInfo } from '@/api/client'
+import {
+  dataRows,
+  exportIds,
+  exportName,
+  exportQuery,
+  filterSeries,
+  hasProblem,
+  statusOf,
+  usageWarning,
+} from './database'
 
 function series(id: string, patch: Partial<SeriesInfo> = {}): SeriesInfo {
   return {
@@ -67,5 +76,56 @@ describe('usageWarning', () => {
     expect(usageWarning({ watchlists: ['Tech', 'All'], positions: ['ABC'] })).toBe(
       'Used in watchlists: Tech, All; portfolio: ABC. Opening those will add it again.',
     )
+  })
+})
+
+describe('dataRows', () => {
+  const bar = { open: 1, high: 3, low: 0.5, close: 2, adj_close: 1.9, volume: 10 }
+  const stock: SeriesData = {
+    series: series('EQ:A', { kind: 'bars' }),
+    points: [],
+    bars: [
+      { time: '2026-11-16', ...bar },
+      { time: '2026-11-18', ...bar },
+    ],
+    dividends: [
+      { time: '2026-11-17', value: 0.5 },
+      { time: '2026-11-18', value: 0.1 },
+    ],
+    capital_gains: [],
+    splits: [],
+  }
+
+  it('lists prices with dividends, newest first', () => {
+    const rows = dataRows(stock, { from: '', to: '' })
+    expect(rows.map((r) => [r.time, r.value, r.dividend])).toEqual([
+      ['2026-11-18', 2, 0.1],
+      ['2026-11-17', null, 0.5], // an ex-date without trading
+      ['2026-11-16', 2, undefined],
+    ])
+  })
+
+  it('limits both ends, inclusive', () => {
+    const rows = dataRows(stock, { from: '2026-11-17', to: '2026-11-17' })
+    expect(rows.map((r) => r.time)).toEqual(['2026-11-17'])
+  })
+})
+
+describe('export', () => {
+  const listed = [series('EQ:A'), series('EQ:B')]
+
+  it('takes the ticked series that are still listed, else the open one', () => {
+    expect(exportIds(listed, ['EQ:B', 'EQ:GONE'], 'EQ:A')).toEqual(['EQ:B'])
+    expect(exportIds(listed, [], 'EQ:A')).toEqual(['EQ:A'])
+    expect(exportIds(listed, [], null)).toEqual([])
+  })
+
+  it('builds the query and file name', () => {
+    expect(exportQuery(['INDEX:^GSPC', 'EQ:B'], { from: '2026-01-01', to: '' })).toBe(
+      'ids=INDEX%3A%5EGSPC&ids=EQ%3AB&start=2026-01-01',
+    )
+    const day = new Date(2026, 11, 24)
+    expect(exportName(['INDEX:^GSPC'], day)).toBe('INDEX-GSPC 2026-12-24.xlsx')
+    expect(exportName(['EQ:A', 'EQ:B'], day)).toBe('market-data 2026-12-24.xlsx')
   })
 })

@@ -12,6 +12,9 @@ export interface NativeApi {
   close(): Promise<void>
   /** Opens an http(s) link in the system browser. Resolves to whether it did. */
   open_url(url: string): Promise<boolean>
+  /** Asks where to save an Excel export and downloads it there. `query` is the query string
+   * of /api/export/series.xlsx. Resolves to the path written, or null if cancelled. */
+  save_export(query: string, filename: string): Promise<string | null>
 }
 
 declare global {

@@ -3,17 +3,29 @@ import type {
   CellKeyDownEvent,
   ColDef,
   ICellRendererParams,
+  RowSelectionOptions,
 } from 'ag-grid-community'
 import { AgGridReact } from 'ag-grid-react'
-import { AlertTriangle, RefreshCw, X } from 'lucide-react'
+import { AlertTriangle, Download, RefreshCw, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { SeriesInfo } from '@/api/client'
 import { gridTheme } from '@/grid/theme'
 import { cn } from '@/lib/utils'
 import { usePanelValue } from '../panelState'
 import { registerScreen, type ScreenProps } from '../registry'
-import { className, filterSeries, hasProblem, statusOf, statusText, usageWarning } from './database'
-import { useDatabase, useRefresh, useRemove, useUsage } from './useDatabase'
+import { DataPane } from './DataPane'
+import {
+  className,
+  type DateRange,
+  exportIds,
+  filterSeries,
+  hasProblem,
+  MAX_EXPORT,
+  statusOf,
+  statusText,
+  usageWarning,
+} from './database'
+import { useDatabase, useExport, useRefresh, useRemove, useUsage } from './useDatabase'
 
 function formatTime(iso: string | null | undefined): string {
   if (!iso) return '—'
@@ -97,10 +109,29 @@ const COLUMNS: ColDef<SeriesInfo>[] = [
   { ...action, colId: 'remove', cellRenderer: RemoveCell },
 ]
 
+/** Tick rows to export them; clicking elsewhere on a row opens its data. */
+const ROW_SELECTION: RowSelectionOptions = {
+  mode: 'multiRow',
+  checkboxes: true,
+  headerCheckbox: true,
+  enableClickSelection: false,
+}
+const SELECTION_COLUMN: ColDef = { pinned: 'left' }
+/** Columns whose cells act on click instead of opening the data. */
+const ACTION_COLUMNS = ['refresh', 'remove', 'ag-Grid-SelectionColumn']
+
 const buttonClass =
   'h-6 rounded-sm border border-border px-2 text-2xs text-fg-muted hover:text-fg disabled:opacity-60'
 
-function ConfirmRemove({ id, onClose }: { id: string; onClose(): void }) {
+function ConfirmRemove({
+  id,
+  onRemove,
+  onClose,
+}: {
+  id: string
+  onRemove(): void
+  onClose(): void
+}) {
   const usage = useUsage(id)
   const remove = useRemove()
   const warning = usage.data ? usageWarning(usage.data) : null
@@ -123,7 +154,10 @@ function ConfirmRemove({ id, onClose }: { id: string; onClose(): void }) {
         <button
           type="button"
           disabled={!usage.data || remove.isPending}
-          onClick={() => remove.mutate(id, { onSuccess: onClose })}
+          onClick={() => {
+            onRemove()
+            remove.mutate(id, { onSuccess: onClose })
+          }}
           className={cn(buttonClass, 'text-down hover:text-down')}
         >
           {remove.isPending ? 'Removing…' : 'Remove'}
@@ -133,13 +167,41 @@ function ConfirmRemove({ id, onClose }: { id: string; onClose(): void }) {
   )
 }
 
+function DateBox({
+  label,
+  value,
+  onChange,
+}: {
+  label: string
+  value: string
+  onChange(value: string): void
+}) {
+  return (
+    <label className="flex items-center gap-1 text-2xs text-fg-muted">
+      {label}
+      <input
+        type="date"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => e.stopPropagation()}
+        className="num h-6 rounded-sm border border-border bg-surface-2 px-1 text-2xs text-fg outline-none [color-scheme:dark] focus:border-accent"
+      />
+    </label>
+  )
+}
+
 function DatabaseScreen(props: ScreenProps) {
   const { openPanel } = props
   const [filter, setFilter] = usePanelValue<string>(props, 'filter', '')
   const [problemsOnly, setProblemsOnly] = usePanelValue<boolean>(props, 'problems', false)
+  const [from, setFrom] = usePanelValue<string>(props, 'from', '')
+  const [to, setTo] = usePanelValue<string>(props, 'to', '')
+  const [open, setOpen] = usePanelValue<string>(props, 'open', '')
+  const [ticked, setTicked] = useState<string[]>([])
   const [removing, setRemoving] = useState<string | null>(null)
   const { series, status } = useDatabase()
   const refresh = useRefresh()
+  const save = useExport()
   const theme = useMemo(() => gridTheme(), [])
 
   const all = series.data ?? []
@@ -147,8 +209,21 @@ function DatabaseScreen(props: ScreenProps) {
     () => filterSeries(series.data ?? [], filter, problemsOnly),
     [series.data, filter, problemsOnly],
   )
+  const range = useMemo<DateRange>(() => ({ from, to }), [from, to])
+  const reversed = from !== '' && to !== '' && from > to
+  // Loading an unknown series adds it, so never open one that has been removed.
+  const shown = open && all.some((s) => s.id === open) ? open : null
+  const chosen = exportIds(rows, ticked, shown)
+  const exportHint = reversed
+    ? 'The From date is after the To date'
+    : chosen.length > MAX_EXPORT
+      ? `At most ${MAX_EXPORT} series at a time`
+      : chosen.length === 0
+        ? 'Tick series, or click one to open it'
+        : `Save ${chosen.length === 1 ? chosen[0] : `${chosen.length} series`} to an Excel file`
+  const canExport = !reversed && chosen.length > 0 && chosen.length <= MAX_EXPORT
   const problems = all.filter(hasProblem).length
-  const error = series.error ?? refresh.error ?? status.error
+  const error = series.error ?? refresh.error ?? save.error ?? status.error
   const warnings = [
     status.data?.backup_error && `Backup failed: ${status.data.backup_error}`,
     ...(status.data?.duplicates ?? []),
@@ -159,13 +234,15 @@ function DatabaseScreen(props: ScreenProps) {
   }
   const onCellClicked = (e: CellClickedEvent<SeriesInfo>) => {
     if (!e.data) return
-    if (e.column.getColId() === 'refresh') refresh.mutate(e.data.id)
-    else if (e.column.getColId() === 'remove') askRemove(e.data)
+    const column = e.column.getColId()
+    if (column === 'refresh') refresh.mutate(e.data.id)
+    else if (column === 'remove') askRemove(e.data)
+    else if (!ACTION_COLUMNS.includes(column)) setOpen(e.data.id)
   }
   const onCellKeyDown = (e: CellKeyDownEvent<SeriesInfo>) => {
     const key = (e.event as KeyboardEvent | null | undefined)?.key
     if (!e.data || !key) return
-    if (key === 'Enter') openPanel('G', [e.data.id])
+    if (key === 'Enter') setOpen(e.data.id)
     else if (key === 'Delete') askRemove(e.data)
     else return // letters still open the command bar
     e.event?.stopPropagation()
@@ -191,6 +268,23 @@ function DatabaseScreen(props: ScreenProps) {
           />
           Problems only <span className="num">({problems})</span>
         </label>
+        <DateBox label="From" value={from} onChange={setFrom} />
+        <DateBox label="To" value={to} onChange={setTo} />
+        <button
+          type="button"
+          disabled={!canExport || save.isPending}
+          onClick={() => save.mutate({ ids: chosen, range })}
+          title={exportHint}
+          className={cn(buttonClass, 'flex items-center gap-1')}
+        >
+          <Download size={11} />
+          {save.isPending ? 'Exporting…' : `Export to Excel (${chosen.length})`}
+        </button>
+        {save.data && (
+          <span className="max-w-80 truncate text-2xs text-fg-subtle" title={save.data}>
+            Saved to {save.data}
+          </span>
+        )}
         {refresh.isPending && (
           <span className="flex items-center gap-1 text-2xs text-fg-subtle">
             <RefreshCw size={11} className="animate-spin" /> Fetching {refresh.variables}
@@ -212,26 +306,48 @@ function DatabaseScreen(props: ScreenProps) {
           backup {formatTime(status.data?.last_backup)}
         </span>
       </div>
-      {removing && <ConfirmRemove key={removing} id={removing} onClose={() => setRemoving(null)} />}
+      {removing && (
+        <ConfirmRemove
+          key={removing}
+          id={removing}
+          // An open data pane would load the series again, which adds it back.
+          onRemove={() => removing === open && setOpen('')}
+          onClose={() => setRemoving(null)}
+        />
+      )}
       {series.isPending ? (
         <p className="m-auto text-fg-subtle">Loading…</p>
       ) : (
-        <div className="min-h-0 flex-1">
-          <AgGridReact<SeriesInfo>
-            theme={theme}
-            rowData={rows}
-            columnDefs={COLUMNS}
-            defaultColDef={{ sortable: true, resizable: true }}
-            getRowId={(p) => p.data.id}
-            onCellClicked={onCellClicked}
-            onCellDoubleClicked={(e) => {
-              const column = e.column.getColId()
-              if (e.data && column !== 'refresh' && column !== 'remove') openPanel('G', [e.data.id])
-            }}
-            onCellKeyDown={onCellKeyDown}
-            tooltipShowDelay={400}
-            animateRows={false}
-          />
+        <div className="flex min-h-0 flex-1">
+          <div className="min-w-0 flex-1">
+            <AgGridReact<SeriesInfo>
+              theme={theme}
+              rowData={rows}
+              columnDefs={COLUMNS}
+              defaultColDef={{ sortable: true, resizable: true }}
+              getRowId={(p) => p.data.id}
+              rowSelection={ROW_SELECTION}
+              selectionColumnDef={SELECTION_COLUMN}
+              onSelectionChanged={(e) => setTicked(e.api.getSelectedRows().map((s) => s.id))}
+              onCellClicked={onCellClicked}
+              onCellDoubleClicked={(e) => {
+                if (e.data && !ACTION_COLUMNS.includes(e.column.getColId()))
+                  openPanel('G', [e.data.id])
+              }}
+              onCellKeyDown={onCellKeyDown}
+              tooltipShowDelay={400}
+              animateRows={false}
+            />
+          </div>
+          {shown && (
+            <DataPane
+              key={shown}
+              id={shown}
+              range={range}
+              onGraph={() => openPanel('G', [shown])}
+              onClose={() => setOpen('')}
+            />
+          )}
         </div>
       )}
     </div>
@@ -241,6 +357,6 @@ function DatabaseScreen(props: ScreenProps) {
 registerScreen({
   mnemonic: 'DB',
   title: 'Series database',
-  description: 'Every stored series: source, units, last update; refresh or remove',
+  description: 'Browse every stored series and its data; export to Excel',
   component: DatabaseScreen,
 })

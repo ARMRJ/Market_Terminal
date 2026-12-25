@@ -17,6 +17,7 @@ dependencies = [
     "httpx>=0.27",
     "apscheduler>=3.10,<4",
     "yfinance>=1.0",
+    "xlsxwriter>=3.2",
 ]
 
 [project.optional-dependencies]
@@ -25,6 +26,7 @@ dev = [
     "respx>=0.21",
     "ruff>=0.8",
     "pyright>=1.1.390",
+    "openpyxl>=3.1",  # reads exported workbooks back in tests
 ]
 
 [tool.hatch.build.targets.wheel]

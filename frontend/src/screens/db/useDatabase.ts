@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, errorMessage, type SeriesInfo } from '@/api/client'
+import { nativeApi } from '@/shell/bridge'
+import { type DateRange, exportName, exportQuery } from './database'
 
 const DATABASE_KEY = ['database'] as const
 const POLL_MS = 15_000
@@ -75,5 +77,33 @@ export function useRemove() {
       )
     },
     onSettled: () => client.invalidateQueries({ queryKey: DATABASE_KEY }),
+  })
+}
+
+/**
+ * Save series to an Excel file. On desktop the launcher asks where and downloads it (the
+ * webview has no downloads); in a browser it is a normal download. Resolves to where it was
+ * saved, or null if cancelled.
+ */
+export function useExport() {
+  return useMutation({
+    mutationFn: async ({ ids, range }: { ids: string[]; range: DateRange }) => {
+      const name = exportName(ids, new Date())
+      const native = await nativeApi()
+      if (native) return native.save_export(exportQuery(ids, range), name)
+
+      const { data, error } = await api.GET('/api/export/series.xlsx', {
+        params: { query: { ids, start: range.from || undefined, end: range.to || undefined } },
+        parseAs: 'blob',
+      })
+      if (error || !data) throw new Error(errorMessage(error, 'Could not export'))
+      const url = URL.createObjectURL(data as Blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = name
+      link.click()
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+      return `your downloads as ${name}`
+    },
   })
 }
