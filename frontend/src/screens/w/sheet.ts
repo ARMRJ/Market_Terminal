@@ -16,9 +16,23 @@ import {
   type Value,
 } from './formula'
 
+import {
+  CHART_TYPES,
+  type ChartSpec,
+  chartHeader,
+  chartValue,
+  DISPLAYS,
+  type Display,
+  type Histories,
+  periodsFor,
+  type Scale,
+  scaleOf,
+} from './graphics'
+
 type Quote = components['schemas']['Quote']
 
-export const SHEET_VERSION = 1
+/** 2 added chart columns and `display`; a version 1 sheet is read as it is. */
+export const SHEET_VERSION = 2
 /** The API's limits. */
 export const MAX_SYMBOLS = 500
 const MAX_SYMBOL_LENGTH = 40
@@ -41,10 +55,26 @@ interface BaseColumn {
   width: number
 }
 export type Column =
-  | (BaseColumn & { kind: 'field'; field: FieldKey })
-  | (BaseColumn & { kind: 'input'; format: Format })
+  /** `display` draws something with the numbers; without it they are plain. */
+  | (BaseColumn & { kind: 'field'; field: FieldKey; display?: Display })
+  | (BaseColumn & { kind: 'input'; format: Format; display?: Display })
   /** `formula` is in stored form and applies to every row that doesn't have its own. */
-  | (BaseColumn & { kind: 'formula'; format: Format; formula: string })
+  | (BaseColumn & { kind: 'formula'; format: Format; formula: string; display?: Display })
+  /** A small chart of each security's prices. */
+  | (BaseColumn & { kind: 'chart' } & ChartSpec)
+
+/** Filled from market data, so its cells can't be typed in. */
+export const isLive = (column: Column): column is Extract<Column, { kind: 'field' | 'chart' }> =>
+  column.kind === 'field' || column.kind === 'chart'
+
+/** Can its cells hold numbers to draw bars, colours or arrows with? */
+export const hasNumbers = (column: Column): boolean =>
+  column.kind === 'field'
+    ? !['text', 'time'].includes(FIELDS[column.field].look)
+    : column.kind !== 'chart'
+
+export const displayOf = (column: Column): Display =>
+  (column.kind !== 'chart' && hasNumbers(column) && column.display) || 'plain'
 
 export interface SecurityRow {
   id: string
@@ -77,7 +107,12 @@ export function fieldColumn(field: FieldKey): Column {
   return { id: newId(), kind: 'field', field, header, width }
 }
 
-/** What MON showed, plus a column to write in. */
+export function chartColumn(spec: ChartSpec): Column {
+  const width = spec.label ? 180 : 130
+  return { ...spec, id: newId(), kind: 'chart', header: chartHeader(spec), width }
+}
+
+/** The usual live columns, plus one to write in. */
 function defaultColumns(): Column[] {
   const live = (['name', 'last', 'change', 'change_pct', 'volume'] as const).map(fieldColumn)
   const notes: Column = { id: newId(), kind: 'input', header: 'Notes', format: 'auto', width: 160 }
@@ -97,13 +132,22 @@ function readColumn(raw: unknown): Column | null {
   const width = typeof raw.width === 'number' && raw.width >= 30 ? raw.width : 100
   const base = { id: raw.id, header: isText(raw.header) ? raw.header : '', width }
   const format = FORMATS.find((f) => f.value === raw.format)?.value ?? 'auto'
+  const display = DISPLAYS.find((d) => d.value === raw.display)?.value ?? 'plain'
+  const drawn = display === 'plain' ? {} : { display }
   if (raw.kind === 'field') {
     const field = FIELD_KEYS.find((k) => k === raw.field)
-    return field ? { ...base, kind: 'field', field } : null
+    return field ? { ...base, ...drawn, kind: 'field', field } : null
   }
-  if (raw.kind === 'input') return { ...base, kind: 'input', format }
+  if (raw.kind === 'input') return { ...base, ...drawn, kind: 'input', format }
   if (raw.kind === 'formula' && isText(raw.formula)) {
-    return { ...base, kind: 'formula', format, formula: raw.formula }
+    return { ...base, ...drawn, kind: 'formula', format, formula: raw.formula }
+  }
+  if (raw.kind === 'chart') {
+    const chart = CHART_TYPES.find((c) => c === raw.chart)
+    const period = chart && periodsFor(chart).find((p) => p === raw.period)
+    if (!chart || !period) return null
+    const color = raw.color === 'plain' ? 'plain' : 'trend'
+    return { ...base, kind: 'chart', chart, period, color, label: raw.label === true }
   }
   return null
 }
@@ -129,7 +173,7 @@ function readList<T>(raw: unknown, read: (item: unknown) => T | null): T[] {
 }
 
 /**
- * A saved sheet. Version 0 is a plain symbol list carried over from MON. Damaged columns or
+ * A saved sheet. Version 0 is a plain symbol list from before W. Damaged columns or
  * rows are dropped. Null for a version we don't know, which must not be overwritten.
  */
 export function readSheet(version: number, data: unknown): Sheet | null {
@@ -137,7 +181,7 @@ export function readSheet(version: number, data: unknown): Sheet | null {
   if (version === 0) {
     return newSheet(Array.isArray(data.symbols) ? data.symbols.filter(isText) : [])
   }
-  if (version !== SHEET_VERSION) return null
+  if (version !== 1 && version !== SHEET_VERSION) return null
   return { columns: readList(data.columns, readColumn), rows: readList(data.rows, readRow) }
 }
 
@@ -312,7 +356,7 @@ export function orderColumns(sheet: Sheet, ids: readonly string[]): Sheet {
 
 /** What the cell holds, as the user types it: text, a number, or a formula with letters. */
 export function typedCell(columns: readonly Column[], row: SecurityRow, column: Column): string {
-  if (column.kind === 'field') return ''
+  if (isLive(column)) return ''
   const stored = row.cells[column.id] ?? (column.kind === 'formula' ? column.formula : '')
   return stored.startsWith('=') ? toTyped(stored, columnNames(columns)) : stored
 }
@@ -320,10 +364,14 @@ export function typedCell(columns: readonly Column[], row: SecurityRow, column: 
 /** Type into a cell. Clearing a formula column's cell goes back to the column's formula. */
 export function setCell(sheet: Sheet, rowId: string, columnId: string, typed: string): Sheet {
   const column = sheet.columns.find((c) => c.id === columnId)
-  if (!column || column.kind === 'field') return sheet
+  if (!column || isLive(column)) return sheet
   const text = typed.trim()
   const stored = text.startsWith('=') ? toStored(text, columnNames(sheet.columns)) : text
   const clear = !stored || (column.kind === 'formula' && stored === column.formula)
+  // Unchanged: the same sheet, so there is nothing to undo.
+  const row = sheet.rows.find((r) => r.id === rowId)
+  if (row?.kind !== 'security' || (row.cells[columnId] ?? '') === (clear ? '' : stored))
+    return sheet
   return {
     ...sheet,
     rows: sheet.rows.map((r) => {
@@ -342,7 +390,11 @@ export interface Cell {
 export type Cells = ReadonlyMap<string, Record<string, Cell>>
 
 /** Every cell of the sheet, by row id then column id. */
-export function computeSheet(sheet: Sheet, quotes: ReadonlyMap<string, Quote>): Cells {
+export function computeSheet(
+  sheet: Sheet,
+  quotes: ReadonlyMap<string, Quote>,
+  histories: Histories = {},
+): Cells {
   const securities = sheet.rows.filter((r) => r.kind === 'security')
   const columns = new Map(sheet.columns.map((c) => [c.id, c]))
   const out = new Map<string, Record<string, Cell>>(securities.map((r) => [r.id, {}]))
@@ -358,6 +410,10 @@ export function computeSheet(sheet: Sheet, quotes: ReadonlyMap<string, Quote>): 
       const quote = quotes.get(row.symbol)
       const field: Field = FIELDS[column.field]
       return { value: quote ? field.get(quote) : null }
+    }
+    if (column.kind === 'chart') {
+      const history = column.period === '1D' ? undefined : histories[column.period]?.[row.symbol]
+      return { value: chartValue(column, history, quotes.get(row.symbol)) }
     }
     const stored = row.cells[column.id] ?? (column.kind === 'formula' ? column.formula : '')
     if (!stored.startsWith('=')) return { value: stored ? (parseNumber(stored) ?? stored) : null }
@@ -391,6 +447,19 @@ export function computeSheet(sheet: Sheet, quotes: ReadonlyMap<string, Quote>): 
   return out
 }
 
+/** What each column's bars or colours are measured against, by column id. */
+export function columnScales(sheet: Sheet, cells: Cells): Record<string, Scale> {
+  const out: Record<string, Scale> = {}
+  for (const column of sheet.columns) {
+    if (displayOf(column) === 'plain') continue
+    const signed = column.kind === 'field' && FIELDS[column.field].look.startsWith('signed')
+    const values = [...cells.values()].map((row) => row[column.id]?.value ?? null)
+    const scale = scaleOf(values, signed)
+    if (scale) out[column.id] = scale
+  }
+  return out
+}
+
 function formatTime(iso: string): string {
   const d = new Date(iso)
   return new Date().toDateString() === d.toDateString()
@@ -417,6 +486,12 @@ export function displayCell(
   if (!cell) return ''
   if (cell.error) return cell.error
   const { value } = cell
+  if (column.kind === 'chart') {
+    if (typeof value !== 'number') return ''
+    if (column.chart === 'range') return `${formatNumber(value * 100, 0)}%`
+    if (column.chart === 'volume') return `${formatNumber(value, 1)}×`
+    return formatSigned(value * 100, 1, '%')
+  }
   if (column.kind !== 'field') {
     // A number typed by hand reads as typed, unless the column has a format.
     const typed = row.cells[column.id]

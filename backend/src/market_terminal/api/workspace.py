@@ -45,7 +45,7 @@ class WorksheetOut(BaseModel):
     name: str
     #: Order of the sheet tabs, from 0.
     position: int
-    #: 0 for a list carried over from MON (`data` is `{"symbols": [...]}`).
+    #: 0 for a list from before W (`data` is `{"symbols": [...]}`).
     version: int
     data: dict[str, Any]
     symbols: list[str]

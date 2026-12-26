@@ -24,6 +24,9 @@ export interface FormulaContext {
   column(columnId: string): Value[]
 }
 
+/** Marks a stored `[name]` that is no column: a typo, unlike the id of a deleted column. */
+const UNKNOWN = '?'
+
 type Token =
   | { type: 'number'; value: number }
   | { type: 'string'; value: string }
@@ -108,6 +111,7 @@ function parse(source: string): Node {
     if (!t) throw new FormulaError('#ERROR!')
     if (t.type === 'number' || t.type === 'string') return { type: 'value', value: t.value }
     if (t.type === 'ref') {
+      if (t.id.startsWith(UNKNOWN)) throw new FormulaError('#NAME?')
       if (!isOp(':')) return { type: 'ref', id: t.id }
       at++
       const end = tokens[at++]
@@ -366,12 +370,14 @@ export interface ColumnName {
   header: string
 }
 
-// A string, a [bracketed] name, or a word with whatever follows it.
-const PARTS = /"(?:[^"]|"")*"|\[([^\]]*)\]|([a-z_][a-z0-9_.]*)(\s*\()?/gi
+// A string, a [bracketed] name, a number (the e of 1e-3 is no column), or a word with
+// whatever follows it.
+const PARTS =
+  /"(?:[^"]|"")*"|(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?|\[([^\]]*)\]|([a-z_][a-z0-9_.]*)(\s*\()?/gi
 
 /**
  * A typed formula with its columns as ids. Columns can be given by letter (`B`) or by header
- * (`[Last]`). Anything unrecognised stays as typed and shows `#NAME?`.
+ * (`[Last]`). Anything unrecognised reads back as typed and shows `#NAME?`.
  */
 export function toStored(typed: string, columns: readonly ColumnName[]): string {
   const byLetter = new Map(columns.map((c, i) => [columnLetter(i), c.id]))
@@ -379,7 +385,7 @@ export function toStored(typed: string, columns: readonly ColumnName[]): string 
   return typed.replace(PARTS, (all, bracket?: string, word?: string, paren?: string) => {
     if (bracket !== undefined) {
       const id = byHeader.get(bracket.trim().toUpperCase())
-      return id ? `[${id}]` : all
+      return `[${id ?? UNKNOWN + bracket}]`
     }
     if (word === undefined || paren) return all
     const id = byLetter.get(word.toUpperCase())
@@ -390,7 +396,9 @@ export function toStored(typed: string, columns: readonly ColumnName[]): string 
 /** A stored formula as the user reads it: ids become letters, deleted columns `#REF!`. */
 export function toTyped(stored: string, columns: readonly ColumnName[]): string {
   const letters = new Map(columns.map((c, i) => [c.id, columnLetter(i)]))
-  return stored.replace(PARTS, (all, bracket?: string) =>
-    bracket === undefined ? all : (letters.get(bracket) ?? '#REF!'),
-  )
+  return stored.replace(PARTS, (all, bracket?: string) => {
+    if (bracket === undefined) return all
+    if (bracket.startsWith(UNKNOWN)) return `[${bracket.slice(UNKNOWN.length)}]`
+    return letters.get(bracket) ?? '#REF!'
+  })
 }

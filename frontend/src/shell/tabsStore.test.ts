@@ -89,8 +89,8 @@ describe('labels and panels', () => {
 
   it('labels a tab by its panels until renamed', () => {
     state().openPanel('G', ['AAPL', 'MSFT'])
-    state().openPanel('MON', [])
-    expect(firstLabel()).toBe('AAPL MSFT G · MON')
+    state().openPanel('W', [])
+    expect(firstLabel()).toBe('AAPL MSFT G · W')
     state().rename(state().activeId, '  Macro  ')
     expect(firstLabel()).toBe('Macro')
   })
@@ -103,7 +103,7 @@ describe('labels and panels', () => {
 
   it('opens panels in the active tab only and closes them', () => {
     state().newTab()
-    state().openPanel('MON', [])
+    state().openPanel('W', [])
     const [first, second] = state().tabs
     expect(first?.panels).toHaveLength(0)
     expect(second?.panels).toHaveLength(1)
@@ -112,14 +112,14 @@ describe('labels and panels', () => {
   })
 
   it('replaces one panel’s args and relabels the tab', () => {
-    state().openPanel('MON', ['AAPL'])
+    state().openPanel('W', ['AAPL'])
     state().openPanel('G', ['AAPL'])
-    const [mon, g] = state().tabs[0]?.panels ?? []
-    state().setPanelArgs(mon?.id ?? '', ['AAPL', 'MSFT'])
+    const [w, g] = state().tabs[0]?.panels ?? []
+    state().setPanelArgs(w?.id ?? '', ['AAPL', 'MSFT'])
     const panels = state().tabs[0]?.panels
     expect(panels?.[0]?.args).toEqual(['AAPL', 'MSFT'])
     expect(panels?.[1]).toBe(g)
-    expect(firstLabel()).toBe('AAPL MSFT MON · AAPL G')
+    expect(firstLabel()).toBe('AAPL MSFT W · AAPL G')
   })
 })
 

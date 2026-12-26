@@ -78,7 +78,7 @@ export function CommandBar() {
         <Command.Input
           value={search}
           onValueChange={setSearch}
-          placeholder="AAPL G, MON …"
+          placeholder="AAPL G, W …"
           className="num h-10 flex-1 bg-transparent text-[14px] uppercase text-fg outline-none placeholder:normal-case placeholder:text-fg-subtle"
         />
       </div>

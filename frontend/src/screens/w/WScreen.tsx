@@ -22,6 +22,7 @@ import {
   symbolsOf,
 } from './sheet'
 import { useSheets } from './sheetStore'
+import { useHistories } from './useHistories'
 import { useQuotes } from './useQuotes'
 
 /** How often W asks our API for quotes. The backend refreshes watched series from the
@@ -35,11 +36,12 @@ type Poll = (typeof POLL_OPTIONS)[number]['value']
 
 const NO_SYMBOLS: string[] = []
 const NO_QUOTES: never[] = []
+const NO_COLUMNS: never[] = []
 const keyOf = (symbols: readonly string[]) => symbols.join(' ')
 
 /**
  * Which sheet this panel shows. A new panel opened with securities (`AAPL MSFT W`) gets a
- * new sheet; without any it shows the first one. Panels carried over from MON add their own
+ * new sheet; without any it shows the first one. Panels saved before W existed add their own
  * symbols to the list they were showing.
  */
 function usePanelSheet({ args, state, setState }: ScreenProps) {
@@ -180,6 +182,10 @@ function WScreen(props: ScreenProps) {
   const symbolsKey = sheet ? keyOf(symbolsOf(sheet)) : ''
   const symbols = symbolsKey ? symbolsKey.split(' ') : NO_SYMBOLS
   const quotes = useQuotes(symbols, Number(poll))
+  const { histories, error: chartError } = useHistories(
+    sheet?.columns ?? NO_COLUMNS,
+    quotes.data ?? NO_QUOTES,
+  )
 
   const { edit: editSheet, undo } = store
   const edit = useCallback(
@@ -232,7 +238,7 @@ function WScreen(props: ScreenProps) {
         <AddBox onAdd={(input) => edit((s) => addSymbols(s, input))} />
         <ToolButton
           label="Column"
-          title="Add a column: live data, your own, or a formula"
+          title="Add a column: live data, a chart, your own, or a formula"
           icon={<Columns3 size={12} />}
           disabled={!sheet}
           onClick={() => setEditing({ mode: 'add' })}
@@ -255,9 +261,9 @@ function WScreen(props: ScreenProps) {
           onClick={() => name && undo(name)}
         />
         <Segmented<Poll> label="Refresh" options={POLL_OPTIONS} value={poll} onChange={setPoll} />
-        {(store.error || quotes.error) && (
+        {(store.error || quotes.error || chartError) && (
           <span className="flex items-center gap-1 text-2xs text-down">
-            <AlertTriangle size={12} /> {store.error ?? quotes.error?.message}
+            <AlertTriangle size={12} /> {store.error ?? quotes.error?.message ?? chartError}
           </span>
         )}
         {sheet && editing && (editing.mode === 'add' || changing) && (
@@ -297,6 +303,7 @@ function WScreen(props: ScreenProps) {
           key={name}
           sheet={sheet}
           quotes={quotes.data ?? NO_QUOTES}
+          histories={histories}
           addErrors={quotes.addErrors}
           adding={quotes.adding}
           sort={sort}
@@ -337,9 +344,8 @@ function WScreen(props: ScreenProps) {
 
 registerScreen({
   mnemonic: 'W',
-  aliases: ['MON'],
   title: 'Worksheet',
-  description: 'Tickers with live, own and formula columns',
+  description: 'Tickers with live, chart, own and formula columns',
   component: WScreen,
   argsMode: 'append',
 })

@@ -4,6 +4,8 @@ import {
   addGroup,
   addSymbols,
   type Column,
+  chartColumn,
+  columnScales,
   computeSheet,
   displayCell,
   fieldColumn,
@@ -71,6 +73,7 @@ const row = (symbol: string, cells: Record<string, string> = {}): SecurityRow =>
 const group = (id: string) => ({ id, kind: 'group', label: id, collapsed: false }) as const
 const AAA = row('AAA', { qty: '5' })
 const BBB = row('BBB', { qty: '2' })
+const CHART = { chart: 'line', period: '3M', color: 'trend', label: true } as const
 const SHEET: Sheet = { columns: COLUMNS, rows: [AAA, BBB] }
 
 const order = (sheet: Sheet) => sheet.rows.map((r) => r.id).join(' ')
@@ -148,6 +151,37 @@ describe('cells', () => {
   })
 })
 
+describe('charts and drawings', () => {
+  const chart: Column = { ...chartColumn(CHART), id: 'chart' }
+  const sheet: Sheet = { ...SHEET, columns: [...COLUMNS, chart] }
+  const history = { end: null, opens: null, highs: null, lows: null, volumes: null }
+  const histories = {
+    '3M': { AAA: { ...history, symbol: 'AAA', base: 8, closes: [9, 10] } },
+  }
+  const cells = computeSheet(sheet, QUOTES, histories)
+
+  it('have a number to sort by and to use in formulas', () => {
+    expect(cells.get('aaa')?.chart?.value).toBeCloseTo(0.25)
+    expect(displayCell(chart, cells.get('aaa')?.chart, AAA, undefined)).toBe('+25.0%')
+    const uses = setCell(sheet, 'aaa', 'qty', '=F*100')
+    expect(computeSheet(uses, QUOTES, histories).get('aaa')?.qty?.value).toBeCloseTo(25)
+  })
+
+  it('stay blank until the prices are in, and cannot be typed in', () => {
+    expect(cells.get('bbb')?.chart).toEqual({ value: null })
+    expect(setCell(sheet, 'aaa', 'chart', '5')).toBe(sheet)
+    expect(typedCell(sheet.columns, AAA, chart)).toBe('')
+  })
+
+  it('are measured against the whole column, in collapsed groups too', () => {
+    const drawn = COLUMNS.map((c): Column => (c.kind === 'chart' ? c : { ...c, display: 'bar' }))
+    const scales = columnScales({ ...SHEET, columns: drawn }, cells)
+    expect(scales.last).toEqual({ low: 10, high: 30, signed: false })
+    expect(scales.pct).toEqual({ low: -0.01, high: 0.025, signed: true })
+    expect(columnScales(SHEET, cells)).toEqual({})
+  })
+})
+
 describe('columns', () => {
   it('can be moved without breaking formulas', () => {
     const moved = orderColumns(SHEET, ['qty', 'value', 'last', 'pct'])
@@ -222,7 +256,20 @@ describe('readSheet', () => {
     expect(readSheet(1, JSON.parse(JSON.stringify(sheet)))).toEqual(sheet)
   })
 
-  it('turns a MON list into a sheet with the default columns', () => {
+  it('keeps charts and drawings, and drops charts it cannot draw', () => {
+    const spec = { chart: 'range', period: '1D', color: 'trend', label: true } as const
+    const good = chartColumn(spec)
+    const columns: Column[] = [good, { ...VALUE, display: 'bar' }]
+    const bad = [
+      { ...good, chart: 'pie' },
+      { ...good, chart: 'line' }, // no line of a single day
+      { ...VALUE, display: 'sparkles' },
+    ]
+    const read = readSheet(2, { columns: [...columns, ...bad], rows: [] })
+    expect(read?.columns).toEqual([...columns, VALUE])
+  })
+
+  it('turns a plain symbol list into a sheet with the default columns', () => {
     const sheet = readSheet(0, { symbols: ['AAPL', 'RY.TO'] })
     expect(sheet && symbolsOf(sheet)).toEqual(['AAPL', 'RY.TO'])
     expect(sheet?.columns.map((c) => c.header)).toContain('Notes')
@@ -231,7 +278,7 @@ describe('readSheet', () => {
   it('drops damaged parts, and refuses versions it does not know', () => {
     const damaged = { columns: [{ id: 'x' }, VALUE], rows: [null, { kind: 'security' }, AAA] }
     expect(readSheet(1, damaged)).toEqual({ columns: [VALUE], rows: [AAA] })
-    expect(readSheet(2, SHEET)).toBeNull()
+    expect(readSheet(3, SHEET)).toBeNull()
   })
 })
 

@@ -172,6 +172,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get History
+         * @description One entry per requested id, in order. The period ends at each series' own last date.
+         *     `bars` adds open, high, low and volume.
+         */
+        get: operations["get_history_api_history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/export/series.xlsx": {
         parameters: {
             query?: never;
@@ -934,6 +955,25 @@ export interface components {
             status: string;
             /** Version */
             version: string;
+        };
+        /** History */
+        History: {
+            /** Symbol */
+            symbol: string;
+            /** End */
+            end: string | null;
+            /** Base */
+            base: number | null;
+            /** Closes */
+            closes: number[];
+            /** Opens */
+            opens: number[] | null;
+            /** Highs */
+            highs: number[] | null;
+            /** Lows */
+            lows: number[] | null;
+            /** Volumes */
+            volumes: (number | null)[] | null;
         };
         /** HourWeather */
         HourWeather: {
@@ -1807,6 +1847,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Quote"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_history_api_history_get: {
+        parameters: {
+            query: {
+                ids: string[];
+                period?: "1M" | "3M" | "6M" | "YTD" | "1Y" | "5Y";
+                bars?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["History"][];
                 };
             };
             /** @description Validation Error */

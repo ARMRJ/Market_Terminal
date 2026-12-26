@@ -81,6 +81,39 @@ class PeriodStats:
     year_ago: float | None = None
 
 
+@dataclass(frozen=True)
+class HistoryBar:
+    date: date
+    #: None for value series, which only have a close.
+    open: float | None
+    high: float | None
+    low: float | None
+    close: float
+    volume: float | None
+
+
+@dataclass(frozen=True)
+class PeriodHistory:
+    """A series over a period up to its latest date, for small charts. `base` is the last
+    value on or before the start, which changes over the period are measured from."""
+
+    base: float | None = None
+    #: Oldest first: one per date, or per week for long periods (dated by its last day).
+    bars: list[HistoryBar] = field(default_factory=list)
+
+
+#: Periods `period_history` offers -> their start, given `last`, the latest date. The value
+#: on the start date itself is the base, as in `period_stats`.
+PERIOD_STARTS = {
+    "1M": "last - INTERVAL 1 MONTH",
+    "3M": "last - INTERVAL 3 MONTH",
+    "6M": "last - INTERVAL 6 MONTH",
+    "YTD": "date_trunc('year', last) - INTERVAL 1 DAY",
+    "1Y": "last - INTERVAL 1 YEAR",
+    "5Y": "last - INTERVAL 5 YEAR",
+}
+WEEKLY_PERIODS = {"5Y"}
+
 #: Unique indexes on series_registry: name -> expression.
 UNIQUE_INDEXES = {
     "series_id_any_case": "upper(series_id)",
@@ -672,6 +705,42 @@ class SeriesStore(NewsQueries, WorkspaceQueries, PortfolioQueries):
                 [series_id, series_id],
             ).fetchone()
         return PeriodStats(*row) if row else PeriodStats()
+
+    def period_history(self, series_ids: list[str], period: str) -> dict[str, PeriodHistory]:
+        """Several series over one of PERIOD_STARTS, in a single query each for the points
+        and the bases. Prices are split-adjusted, as quoted. Series without data are left out."""
+        start = PERIOD_STARTS[period]
+        bucket = "date_trunc('week', d)" if period in WEEKLY_PERIODS else "d"
+        source = f"""
+            WITH s AS (
+                SELECT series_id, obs_date AS d, NULL::DOUBLE AS o, NULL::DOUBLE AS h,
+                       NULL::DOUBLE AS l, value AS c, NULL::DOUBLE AS v
+                FROM observations WHERE list_contains($ids, series_id)
+                UNION ALL
+                SELECT series_id, bar_date, open, high, low, close, volume
+                FROM bars WHERE list_contains($ids, series_id)
+            ),
+            ends AS (SELECT series_id, max(d) AS last FROM s GROUP BY series_id),
+            w AS (SELECT s.*, {start} AS start FROM s JOIN ends USING (series_id))
+        """
+        with self._lock:
+            points = self._conn.execute(
+                f"""{source}
+                SELECT series_id, max(d), arg_min(o, d), max(h), min(l), arg_max(c, d), sum(v)
+                FROM w WHERE d > start
+                GROUP BY series_id, {bucket} ORDER BY series_id, max(d)
+                """,
+                {"ids": series_ids},
+            ).fetchall()
+            bases = self._conn.execute(
+                f"{source} SELECT series_id, arg_max(c, d) FROM w WHERE d <= start GROUP BY 1",
+                {"ids": series_ids},
+            ).fetchall()
+        base = dict(bases)
+        bars: dict[str, list[HistoryBar]] = {}
+        for series_id, *values in points:
+            bars.setdefault(series_id, []).append(HistoryBar(*values))
+        return {id_: PeriodHistory(base.get(id_), found) for id_, found in bars.items()}
 
     def sources(self, series_id: str) -> list[str]:
         with self._lock:

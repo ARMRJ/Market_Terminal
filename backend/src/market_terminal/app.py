@@ -22,6 +22,7 @@ from market_terminal.api import (
     export,
     flights,
     health,
+    history,
     news,
     portfolio,
     quotes,
@@ -126,6 +127,7 @@ def create_app(
     app.include_router(health.router, prefix="/api")
     app.include_router(series.router, prefix="/api")
     app.include_router(quotes.router, prefix="/api")
+    app.include_router(history.router, prefix="/api")
     app.include_router(export.router, prefix="/api")
     app.include_router(flights.router, prefix="/api")
     app.include_router(weather.router, prefix="/api")

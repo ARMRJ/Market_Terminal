@@ -57,11 +57,13 @@ Each screen opens inside the current tab as a panel; a tab can hold several pane
   - Alt, work everywhere including the browser: Alt+T new, Alt+W close, Alt+[ / Alt+] previous/next, Alt+1..8 jump, Alt+9 last. Matched on physical keys (`e.code`).
   - Double-click a tab to rename; middle-click closes.
 
-### W: worksheet (replaced MON; docs/adr/0009)
-- Excel-like sheets of securities. `MON` is an alias. `W` opens the first sheet; `AAPL MSFT W` makes a new one. The panel's args mirror the sheet's symbols, so the header editor and the command bar add and remove rows.
+### W: worksheet (docs/adr/0009)
+- Excel-like sheets of securities. `W` opens the first sheet; `AAPL MSFT W` makes a new one. The panel's args mirror the sheet's symbols, so the header editor and the command bar add and remove rows.
 - Columns: live fields (`screens/w/fields.ts`), the user's own cells, and formulas (`formula.ts`; same-row cells by letter or `[Header]`, whole column as `B:B`). A formula column applies to every row and one cell can override it. Percentages are fractions in formulas.
+- Chart columns (sparkline, area, up/down days, candles, volume, range; 1M to 5Y, range also 1D) and `display` on number columns (bar, heat map, arrow): `graphics.ts` (pure), `CellGraphics.tsx`, `useHistories.ts`, fed by `GET /api/history` (`api/history.py`; 5Y is weekly). A chart column sorts by its number and formulas can use it.
 - Group headings hold the rows below them; drag to move, click to collapse. A header click sorts within groups and is only a view.
 - Keys: type or double-click to edit, F2 on a symbol, Enter or double-click on live data opens G, Delete clears a cell or removes a row, Ctrl+Z undoes.
+- The bar above the grid names the current cell and edits its content; typing `=` suggests functions and columns (`formulaAssist.ts`). The current cell follows its row when prices re-sort the sheet, and rows don't move while something is being typed (`SheetGrid.tsx`).
 - The sheet model is pure (`sheet.ts`); `sheetStore.ts` loads once, saves 600 ms after a change and runs API calls in order. `/api/worksheets` stores each sheet as one JSON document the front end owns, plus its symbols.
 - `/api/quotes` gives last, change from the previous value (no % change for Percent-unit series), day and 52-week range, 1M/YTD/1Y change, volume, data date, fetch time, source, error. Polls 15s/1m/5m. Asking for quotes marks series as watched; the scheduler re-fetches watched bar series every `MT_QUOTE_REFRESH_MINUTES` (default 5).
 
@@ -155,10 +157,10 @@ Each screen opens inside the current tab as a panel; a tab can hold several pane
 3. G complete.
    - 3a: yfinance adapter, OHLC bars, tickers on demand, candles, panes per unit, rebase/%/log, date ranges. **Built**; live check pending.
    - 3b: spreads/ratios, frequency alignment, series search, more macro adapters (BoC rates, StatCan, ECB). **Built**; live check pending (catalog codes for BoC/ECB/StatCan were entered from docs: run `make ingest` and look for failed runs).
-4. MON + GP: AG Grid watchlist on the yfinance data, polling, row click opens G. **Built**; MON since replaced by W (6b).
+4. Watchlist + GP on the yfinance data, polling, row click opens G. **Built**; the watchlist is now W (6b).
 5. Workspaces: persist and restore tabs and panels through the backend (state already has a `version` field). **Built**: `GET/PUT /api/workspace` stores one JSON document the front end owns (`shell/persist.ts` validates and migrates by `version`; `shell/useWorkspaceSync.ts` loads at start, saves 600 ms after changes and on window close, and never saves before a successful load). Screens keep settings with `usePanelValue(props, key, initial)` (`screens/panelState.ts`): G's view, GP's style/indicators/magnet and drawings per instrument, MON's refresh and list name.
 6. Broker import: parser for the user's broker, idempotent import, positions and P&L. **Built** (PORT screen; `/api/portfolio`); live check pending.
-   - 6b: W worksheet in place of MON. **Built**; live check pending.
+   - 6b: W worksheet in place of the watchlist. **Built**; live check pending.
 7. Packaging: PyInstaller build.
 
 ## Open questions

@@ -55,7 +55,7 @@ describe('seriesName', () => {
 
 describe('matchScore', () => {
   it('shows every function for an empty search', () => {
-    expect(matchScore('MON', 'Market monitor', '')).toBe(1)
+    expect(matchScore('PORT', 'My portfolio', '')).toBe(1)
   })
 
   it('ranks an exact function in last position highest', () => {
@@ -63,7 +63,7 @@ describe('matchScore', () => {
   })
 
   it('matches a partly typed function', () => {
-    expect(matchScore('MON', 'Market monitor', 'mo')).toBe(0.8)
+    expect(matchScore('PORT', 'My portfolio', 'po')).toBe(0.8)
   })
 
   it('accepts the function first, ranked slightly lower', () => {
@@ -71,11 +71,11 @@ describe('matchScore', () => {
   })
 
   it('falls back to the title', () => {
-    expect(matchScore('MON', 'Market monitor', 'monitor')).toBe(0.3)
+    expect(matchScore('PORT', 'My portfolio', 'portfolio')).toBe(0.3)
   })
 
   it('hides functions that do not match', () => {
-    expect(matchScore('MON', 'Market monitor', 'aapl g')).toBe(0)
+    expect(matchScore('PORT', 'My portfolio', 'aapl g')).toBe(0)
   })
 })
 
@@ -89,11 +89,11 @@ describe('argsFor', () => {
   })
 
   it('returns no args for the function alone', () => {
-    expect(argsFor('MON', 'mon')).toEqual([])
+    expect(argsFor('PORT', 'port')).toEqual([])
   })
 
   it('returns no args when the item was picked by title', () => {
-    expect(argsFor('MON', 'monitor')).toEqual([])
+    expect(argsFor('PORT', 'portfolio')).toEqual([])
   })
 })
 
@@ -110,12 +110,12 @@ describe('retarget', () => {
 describe('namesFunction', () => {
   const screens = [
     { mnemonic: 'G', title: 'Graph' },
-    { mnemonic: 'MON', title: 'Market monitor' },
+    { mnemonic: 'PORT', title: 'My portfolio' },
   ]
 
   it('is true when a function is typed', () => {
     expect(namesFunction(screens, 'aapl g')).toBe(true)
-    expect(namesFunction(screens, 'mo')).toBe(true)
+    expect(namesFunction(screens, 'po')).toBe(true)
   })
 
   it('is false for tickers alone', () => {

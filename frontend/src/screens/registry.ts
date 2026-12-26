@@ -21,8 +21,6 @@ export interface ScreenProps {
 export interface ScreenDef {
   /** What the user types, e.g. "GP". Upper case. */
   mnemonic: string
-  /** Older names that still open this screen, e.g. MON for W. */
-  aliases?: string[]
   title: string
   description: string
   component: ComponentType<ScreenProps>
@@ -34,24 +32,16 @@ export interface ScreenDef {
 }
 
 const screens = new Map<string, ScreenDef>()
-const aliases = new Map<string, ScreenDef>()
 
 export function registerScreen(def: ScreenDef): void {
   screens.set(def.mnemonic.toUpperCase(), def)
-  for (const alias of def.aliases ?? []) aliases.set(alias.toUpperCase(), def)
 }
 
 export function getScreen(mnemonic: string): ScreenDef | undefined {
-  const key = mnemonic.toUpperCase()
-  return screens.get(key) ?? aliases.get(key)
+  return screens.get(mnemonic.toUpperCase())
 }
 
-/** Every function the user can type; an alias is listed under its own name. */
+/** Every function the user can type. */
 export function listScreens(): ScreenDef[] {
-  const old = [...aliases].map(([mnemonic, def]) => ({
-    ...def,
-    mnemonic,
-    description: `Now ${def.mnemonic}`,
-  }))
-  return [...screens.values(), ...old].sort((a, b) => a.mnemonic.localeCompare(b.mnemonic))
+  return [...screens.values()].sort((a, b) => a.mnemonic.localeCompare(b.mnemonic))
 }

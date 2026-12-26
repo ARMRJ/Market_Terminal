@@ -1,11 +1,35 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Segmented } from '@/components/ui/segmented'
+import { FormulaInput } from './FormulaInput'
 import { FIELD_KEYS, FIELDS, type FieldKey } from './fields'
-import { FUNCTIONS, toStored, toTyped } from './formula'
-import { type Column, columnNames, FORMATS, type Format, fieldColumn, newId } from './sheet'
+import { toStored, toTyped } from './formula'
+import {
+  CHART_TYPES,
+  CHARTS,
+  type ChartColor,
+  type ChartSpec,
+  type ChartType,
+  chartHeader,
+  DISPLAYS,
+  type Display,
+  type Period,
+  periodsFor,
+} from './graphics'
+import {
+  type Column,
+  chartColumn,
+  columnNames,
+  displayOf,
+  FORMATS,
+  type Format,
+  fieldColumn,
+  hasNumbers,
+  newId,
+} from './sheet'
 
 const KINDS = [
   { value: 'field', label: 'Live data' },
+  { value: 'chart', label: 'Chart' },
   { value: 'input', label: 'My own' },
   { value: 'formula', label: 'Formula' },
 ] as const
@@ -13,6 +37,7 @@ type Kind = Column['kind']
 
 const HELP: Record<Kind, string> = {
   field: 'Updates with prices.',
+  chart: 'Daily prices, ending with the live one.',
   input: 'Type anything in each cell: a number, a note, or a formula starting with =.',
   formula: 'Worked out for every row. You can still type over a single cell.',
 }
@@ -51,7 +76,13 @@ export function ColumnEditor({
   const [field, setField] = useState<FieldKey>(column?.kind === 'field' ? column.field : 'high_52w')
   const [header, setHeader] = useState(column?.header ?? '')
   const [format, setFormat] = useState<Format>(
-    column && column.kind !== 'field' ? column.format : 'auto',
+    column?.kind === 'input' || column?.kind === 'formula' ? column.format : 'auto',
+  )
+  const [display, setDisplay] = useState<Display>(column ? displayOf(column) : 'plain')
+  const [chart, setChart] = useState<ChartSpec>(
+    column?.kind === 'chart'
+      ? { chart: column.chart, period: column.period, color: column.color, label: column.label }
+      : { chart: 'line', period: '3M', color: 'trend', label: false },
   )
   const [formula, setFormula] = useState(
     column?.kind === 'formula' ? toTyped(column.formula, columnNames(columns)) : '',
@@ -68,6 +99,21 @@ export function ColumnEditor({
 
   const save = () => {
     const name = header.trim()
+    const drawn = display === 'plain' ? {} : { display }
+    if (kind === 'chart') {
+      const fresh = chartColumn(chart)
+      const before = column?.kind === 'chart' ? column : null
+      // As with fields: a changed chart brings its own name, unless the user wrote one.
+      const own = name !== '' && name !== (before ? chartHeader(before) : '')
+      onSave({
+        ...fresh,
+        id: column?.id ?? fresh.id,
+        // Room for the number when it is switched on, unless the user set a width.
+        width: !before || before.width === chartColumn(before).width ? fresh.width : before.width,
+        header: own ? name : fresh.header,
+      })
+      return
+    }
     if (kind === 'field') {
       const fresh = fieldColumn(field)
       // A changed field brings its own name, unless the user wrote one.
@@ -75,13 +121,14 @@ export function ColumnEditor({
       const sameField = column?.kind === 'field' && column.field === field
       onSave({
         ...fresh,
+        ...(hasNumbers(fresh) && drawn),
         id: column?.id ?? fresh.id,
         width: column?.width ?? fresh.width,
         header: name && (renamed || sameField) ? name : fresh.header,
       })
       return
     }
-    const base = { id: column?.id ?? newId(), width: column?.width ?? 110, format }
+    const base = { id: column?.id ?? newId(), width: column?.width ?? 110, format, ...drawn }
     if (kind === 'input') {
       onSave({ ...base, kind, header: name || 'Notes' })
       return
@@ -121,13 +168,69 @@ export function ColumnEditor({
           </select>
         </Labelled>
       )}
+      {kind === 'chart' && (
+        <>
+          <Labelled label="Chart">
+            <select
+              value={chart.chart}
+              onChange={(e) => {
+                const next = e.target.value as ChartType
+                const period = periodsFor(next).find((p) => p === chart.period) ?? '3M'
+                setChart({ ...chart, chart: next, period })
+              }}
+              className="field h-6 min-w-0 flex-1 px-1"
+            >
+              {CHART_TYPES.map((type) => (
+                <option key={type} value={type}>
+                  {CHARTS[type].label}
+                </option>
+              ))}
+            </select>
+          </Labelled>
+          <Labelled label="Period">
+            <select
+              value={chart.period}
+              onChange={(e) => setChart({ ...chart, period: e.target.value as Period })}
+              className="field num h-6 min-w-0 flex-1 px-1"
+            >
+              {periodsFor(chart.chart).map((p) => (
+                <option key={p}>{p}</option>
+              ))}
+            </select>
+          </Labelled>
+          {(chart.chart === 'line' || chart.chart === 'area') && (
+            <Labelled label="Colour">
+              <select
+                value={chart.color}
+                onChange={(e) => setChart({ ...chart, color: e.target.value as ChartColor })}
+                className="field h-6 min-w-0 flex-1 px-1"
+              >
+                <option value="trend">Green up, red down</option>
+                <option value="plain">Blue</option>
+              </select>
+            </Labelled>
+          )}
+          <Labelled label="Number">
+            <input
+              type="checkbox"
+              checked={chart.label}
+              onChange={(e) => setChart({ ...chart, label: e.target.checked })}
+              className="accent-accent"
+            />
+            <span className="text-fg-subtle">{CHARTS[chart.chart].number}</span>
+          </Labelled>
+        </>
+      )}
       {kind === 'formula' && (
         <Labelled label="Formula">
-          <input
+          <FormulaInput
             value={formula}
-            onChange={(e) => setFormula(e.target.value)}
+            onChange={setFormula}
+            columns={columnNames(columns)}
+            exclude={column?.id}
+            always
+            beside
             placeholder="=(D-C)/C"
-            spellCheck={false}
             className="field num h-6 min-w-0 flex-1 px-1.5"
           />
         </Labelled>
@@ -137,11 +240,13 @@ export function ColumnEditor({
           value={header}
           onChange={(e) => setHeader(e.target.value)}
           maxLength={40}
-          placeholder={kind === 'field' ? FIELDS[field].header : ''}
+          placeholder={
+            kind === 'field' ? FIELDS[field].header : kind === 'chart' ? chartHeader(chart) : ''
+          }
           className="field h-6 min-w-0 flex-1 px-1.5"
         />
       </Labelled>
-      {kind !== 'field' && (
+      {(kind === 'input' || kind === 'formula') && (
         <Labelled label="Numbers">
           <select
             value={format}
@@ -156,12 +261,26 @@ export function ColumnEditor({
           </select>
         </Labelled>
       )}
+      {kind !== 'chart' && (kind !== 'field' || hasNumbers(fieldColumn(field))) && (
+        <Labelled label="Show as">
+          <select
+            value={display}
+            onChange={(e) => setDisplay(e.target.value as Display)}
+            className="field h-6 min-w-0 flex-1 px-1"
+          >
+            {DISPLAYS.map((d) => (
+              <option key={d.value} value={d.value}>
+                {d.label}
+              </option>
+            ))}
+          </select>
+        </Labelled>
+      )}
       <p className="text-2xs text-fg-subtle">{HELP[kind]}</p>
       {kind === 'formula' && (
         <p className="text-2xs text-fg-subtle">
           <span className="num">B</span> or <span className="num">[Last]</span> is this row's cell,{' '}
-          <span className="num">SUM(B:B)</span> the whole column.{' '}
-          <span className="num">{FUNCTIONS.join(' ')}</span>
+          <span className="num">SUM(B:B)</span> the whole column. Suggestions show as you type.
         </p>
       )}
       <div className="flex items-center gap-2 border-t border-border pt-2 text-2xs">

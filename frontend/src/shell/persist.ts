@@ -12,7 +12,7 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
 const isString = (v: unknown): v is string => typeof v === 'string'
 
 /**
- * MON became W. The saved list a panel was showing is now the sheet of that name; `adopt`
+ * For tabs saved before W replaced MON, and nothing else: MON itself is gone. The saved list a panel was showing is now the sheet of that name; `adopt`
  * tells W to add the panel's own symbols to it, which MON kept apart from the saved list.
  */
 function monToW(id: string, args: string[], state: PanelState | undefined): Panel {

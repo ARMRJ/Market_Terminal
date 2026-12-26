@@ -100,6 +100,18 @@ describe('column references', () => {
     expect(toTyped(stored, COLUMNS.slice(0, 2))).toBe('=B*#REF!')
   })
 
+  it('keep a mistyped name as typed', () => {
+    const stored = toStored('=[Lst]*2', COLUMNS)
+    expect(toTyped(stored, COLUMNS)).toBe('=[Lst]*2')
+    expect(toStored(toTyped(stored, COLUMNS), COLUMNS)).toBe(stored)
+    expect(fails('=[Lst]*2')).toBe('#NAME?')
+  })
+
+  it('leave the e of a number alone', () => {
+    expect(toStored('=B*1e-3+E', COLUMNS)).toBe('=[last]*1e-3+[none]')
+    expect(calc('=B*1e-1')).toBe(5)
+  })
+
   it('leave text in quotes and function names alone', () => {
     expect(toStored('=IF(B>1,"B [Last]",C)', COLUMNS)).toBe('=IF([last]>1,"B [Last]",[qty])')
   })

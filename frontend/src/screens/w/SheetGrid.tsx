@@ -3,6 +3,7 @@ import type {
   ColDef,
   ColumnMovedEvent,
   ColumnResizedEvent,
+  GridApi,
   ICellRendererParams,
   RowDragEndEvent,
   SuppressKeyboardEventParams,
@@ -20,17 +21,26 @@ import {
   Pencil,
   X,
 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { gridTheme } from '@/grid/theme'
+import { cn } from '@/lib/utils'
+import { ChartCell, type ChartData, NumberCell } from './CellGraphics'
+import { type CurrentCell, FormulaBar } from './FormulaBar'
+import { FormulaInput } from './FormulaInput'
 import { FIELDS } from './fields'
-import { columnLetter } from './formula'
+import { type ColumnName, columnLetter } from './formula'
+import { CHARTS, type Histories, pricesOf, rangeOf, type Scale } from './graphics'
 import {
   type Cell,
   type Column,
+  columnNames,
+  columnScales,
   computeSheet,
   displayCell,
+  displayOf,
   type GroupRow,
   groupSizes,
+  isLive,
   moveRow,
   orderColumns,
   removeRow,
@@ -52,6 +62,10 @@ interface SecurityItem {
   row: SecurityRow
   cells: Record<string, Cell>
   shown: Record<string, string>
+  /** What the chart columns draw, by column id. */
+  charts: Record<string, ChartData>
+  /** What bars and colours are measured against, by column id; the same for every row. */
+  scales: Record<string, Scale>
   /** Why the symbol couldn't be added, or the last fetch's error. */
   problem: string | null
   adding: boolean
@@ -75,6 +89,8 @@ class Typed {
 interface GridContext {
   edit(change: (sheet: Sheet) => Sheet): void
   openGraph(symbol: string): void
+  /** A cell is being typed in, or no longer. */
+  onCellEditing(editing: boolean): void
 }
 const contextOf = (p: { context: unknown }) => p.context as GridContext
 
@@ -127,30 +143,65 @@ function RemoveCell(p: ICellRendererParams<Item>) {
   )
 }
 
+/** Cells with a drawing in them: a small chart, or a number with a bar, colour or arrow. */
+function GraphicCell({
+  data: item,
+  sheetColumn: column,
+}: ICellRendererParams<Item> & { sheetColumn: Column }) {
+  if (item?.kind !== 'security') return null
+  const text = item.shown[column.id] ?? ''
+  if (column.kind === 'chart') {
+    const data = item.charts[column.id]
+    if (!data) return null
+    const { label } = CHARTS[column.chart]
+    const name = `${item.row.symbol} ${column.period} ${label.toLowerCase()} ${text}`.trim()
+    return <ChartCell spec={column} data={data} width={column.width} text={text} name={name} />
+  }
+  const value = item.cells[column.id]?.value
+  const scale = item.scales[column.id]
+  if (typeof value !== 'number' || !scale) return text
+  return <NumberCell display={displayOf(column)} value={value} scale={scale} text={text} />
+}
+
 /** Edits what was typed (a formula, not its result). A typed character replaces it. */
 function CellEditor({
   typed,
+  names,
+  column,
   eventKey,
   onValueChange,
-}: CustomCellEditorProps<Item, unknown> & { typed: string }) {
+  context,
+}: CustomCellEditorProps<Item, unknown> & { typed: string; names: readonly ColumnName[] }) {
   const replaces = eventKey?.length === 1
   const [text, setText] = useState(replaces ? eventKey : eventKey === 'Backspace' ? '' : typed)
   const input = useRef<HTMLInputElement>(null)
 
+  const { onCellEditing } = contextOf({ context })
+  useLayoutEffect(() => {
+    onCellEditing(true)
+    return () => onCellEditing(false)
+  }, [onCellEditing])
+
   // Reported even if unchanged, so the grid never takes the shown value for a typed one.
   useEffect(() => onValueChange(new Typed(text)), [text, onValueChange])
   useEffect(() => {
-    input.current?.focus()
-    if (!replaces) input.current?.select()
-  }, [replaces])
+    const el = input.current
+    if (!el) return
+    el.focus()
+    // A formula is usually corrected, not replaced, and with the caret at its end the
+    // help for what is there shows.
+    if (replaces || typed.startsWith('=')) el.setSelectionRange(el.value.length, el.value.length)
+    else el.select()
+  }, [replaces, typed])
 
   return (
-    <input
-      ref={input}
+    <FormulaInput
+      inputRef={input}
       value={text}
-      onChange={(e) => setText(e.target.value)}
+      onChange={setText}
+      columns={names}
+      exclude={column.getColId()}
       aria-label="Cell"
-      spellCheck={false}
       className="num size-full bg-surface-3 px-2 text-fg outline-none"
     />
   )
@@ -264,7 +315,19 @@ function Header({
   sorted,
   onSort,
   onMenu,
+  api,
+  column,
 }: CustomHeaderProps<Item> & HeaderExtras) {
+  // Marks the column of the current cell.
+  const [here, setHere] = useState(false)
+  useEffect(() => {
+    const update = () => setHere(api.getFocusedCell()?.column.getColId() === column.getColId())
+    update()
+    api.addEventListener('cellFocused', update)
+    return () => {
+      if (!api.isDestroyed()) api.removeEventListener('cellFocused', update)
+    }
+  }, [api, column])
   return (
     <div className="group/header flex w-full min-w-0 items-center gap-1">
       <button
@@ -273,7 +336,14 @@ function Header({
         title={hint}
         className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
       >
-        <span className="num shrink-0 opacity-60">{letter}</span>
+        <span
+          className={cn(
+            'num shrink-0 rounded-sm px-1',
+            here ? 'bg-accent-muted font-semibold text-fg' : 'opacity-60',
+          )}
+        >
+          {letter}
+        </span>
         <span className="truncate text-fg-muted">{displayName}</span>
         {sorted === 'up' && <ArrowUp size={10} className="shrink-0 text-accent" />}
         {sorted === 'down' && <ArrowDown size={10} className="shrink-0 text-accent" />}
@@ -295,6 +365,9 @@ function Header({
   )
 }
 
+/** How long the rows stay put after typing ends. */
+const RELEASE_MS = 150
+
 // -- grid -------------------------------------------------------------------------------
 
 /** Keys the sheet handles itself; true keeps the grid from handling them too. */
@@ -302,7 +375,7 @@ function onKey(p: SuppressKeyboardEventParams<Item>, column: Column | null): boo
   const { event: e, editing, data } = p
   if (editing || data?.kind !== 'security') return false
   const { edit, openGraph } = contextOf(p)
-  const editable = column !== null && column.kind !== 'field'
+  const editable = column !== null && !isLive(column)
   if (editable) {
     if (e.key === 'Delete' || e.key === 'Backspace') {
       edit((s) => setCell(s, data.id, column.id, ''))
@@ -336,6 +409,7 @@ function columnDef(column: Column, columns: readonly Column[], extras: HeaderExt
   }
   const quiet =
     column.kind === 'field' && (FIELDS[column.field].look === 'text' || column.field === 'as_of')
+  const graphic = column.kind === 'chart' || displayOf(column) !== 'plain'
   return {
     colId: column.id,
     headerName: column.header,
@@ -346,8 +420,15 @@ function columnDef(column: Column, columns: readonly Column[], extras: HeaderExt
     valueGetter: (p) => (p.data?.kind === 'security' ? (p.data.shown[column.id] ?? '') : ''),
     tooltipValueGetter: (p) =>
       p.data?.kind === 'security' ? p.data.shown[column.id] || undefined : undefined,
+    // A drawing can change when its text doesn't: with earlier prices, or with other rows.
+    ...(graphic && {
+      cellRenderer: GraphicCell,
+      cellRendererParams: { sheetColumn: column },
+      equals: () => false,
+    }),
     cellClassRules: {
       'text-right': (p) => {
+        if (column.kind === 'chart') return false
         if (column.kind === 'field') return !quiet
         return typeof cellOf(p)?.value === 'number'
       },
@@ -357,16 +438,19 @@ function columnDef(column: Column, columns: readonly Column[], extras: HeaderExt
       'text-down': (p) => signOf(p) < 0 || Boolean(cellOf(p)?.error),
     },
     suppressKeyboardEvent: (p) => onKey(p, column),
-    ...(column.kind !== 'field' && {
+    ...(!isLive(column) && {
       editable: (p) => p.data?.kind === 'security',
       cellEditor: CellEditor,
       cellEditorParams: (p: { data: Item }) => ({
         typed: p.data.kind === 'security' ? typedCell(columns, p.data.row, column) : '',
+        names: columnNames(columns),
       }),
       // The sheet is the source of truth: it changes, then the grid gets new rows.
       valueSetter: (p) => {
         const value: unknown = p.newValue
-        if (value instanceof Typed && p.data.id) {
+        if (!(value instanceof Typed) || p.data.kind !== 'security') return false
+        // Only looked at: a formula with a deleted column wouldn't read back the same.
+        if (value.text !== typedCell(columns, p.data.row, column)) {
           contextOf(p).edit((s) => setCell(s, p.data.id, column.id, value.text))
         }
         return false
@@ -378,6 +462,7 @@ function columnDef(column: Column, columns: readonly Column[], extras: HeaderExt
 export function SheetGrid({
   sheet,
   quotes,
+  histories,
   addErrors,
   adding,
   sort,
@@ -388,6 +473,7 @@ export function SheetGrid({
 }: {
   sheet: Sheet
   quotes: readonly Quote[]
+  histories: Histories
   addErrors: Record<string, string>
   adding: readonly string[]
   sort: Sort | null
@@ -397,13 +483,44 @@ export function SheetGrid({
   onEditColumn(id: string): void
 }) {
   const theme = useMemo(() => gridTheme(), [])
-  const context = useMemo<GridContext>(() => ({ edit, openGraph }), [edit, openGraph])
+
+  // While something is being typed the rows stay where they are, whatever prices do.
+  const [held, setHeld] = useState(false)
+  const typingIn = useRef(new Set<'cell' | 'bar'>())
+  const release = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const hold = useCallback((where: 'cell' | 'bar', editing: boolean) => {
+    clearTimeout(release.current)
+    if (editing) typingIn.current.add(where)
+    else typingIn.current.delete(where)
+    if (editing) setHeld(true)
+    // Not at once: Enter or a click also moves to another cell, and the grid reports that a
+    // moment later by its position, so the rows must still be where they were.
+    else if (typingIn.current.size === 0) {
+      release.current = setTimeout(() => setHeld(false), RELEASE_MS)
+    }
+  }, [])
+  const onCellEditing = useCallback((editing: boolean) => hold('cell', editing), [hold])
+  const onBarEditing = useCallback((editing: boolean) => hold('bar', editing), [hold])
+  /** The rows as last shown, by id. */
+  const order = useRef<string[]>([])
+
+  const context = useMemo<GridContext>(
+    () => ({ edit, openGraph, onCellEditing }),
+    [edit, openGraph, onCellEditing],
+  )
 
   const items = useMemo<Item[]>(() => {
     const bySymbol = new Map(quotes.map((q) => [q.symbol, q]))
-    const cells = computeSheet(sheet, bySymbol)
+    const cells = computeSheet(sheet, bySymbol, histories)
+    const scales = columnScales(sheet, cells)
     const sizes = groupSizes(sheet)
-    return visibleRows(sheet, cells, sort).map((row): Item => {
+    let rows = visibleRows(sheet, cells, sort)
+    if (held) {
+      const byId = new Map(rows.map((r) => [r.id, r]))
+      const before = order.current.flatMap((id) => byId.get(id) ?? [])
+      if (before.length === rows.length) rows = before
+    }
+    return rows.map((row): Item => {
       if (row.kind === 'group') {
         return { id: row.id, kind: 'group', row, size: sizes.get(row.id) ?? 0 }
       }
@@ -412,17 +529,28 @@ export function SheetGrid({
       const shown = Object.fromEntries(
         sheet.columns.map((c) => [c.id, displayCell(c, own[c.id], row, quote)]),
       )
+      const charts: Record<string, ChartData> = {}
+      for (const c of sheet.columns) {
+        if (c.kind !== 'chart') continue
+        const history = c.period === '1D' ? undefined : histories[c.period]?.[row.symbol]
+        charts[c.id] =
+          c.chart === 'range'
+            ? { prices: null, range: rangeOf(c.period, history, quote) }
+            : { prices: pricesOf(history, quote), range: null }
+      }
       return {
         id: row.id,
         kind: 'security',
         row,
         cells: own,
         shown,
+        charts,
+        scales,
         problem: addErrors[row.symbol] ?? (quote?.id ? (quote.error ?? null) : null),
         adding: adding.includes(row.symbol),
       }
     })
-  }, [sheet, quotes, addErrors, adding, sort])
+  }, [sheet, quotes, histories, addErrors, adding, sort, held])
 
   const { columns } = sheet
   const columnDefs = useMemo<ColDef<Item>[]>(() => {
@@ -456,6 +584,7 @@ export function SheetGrid({
         cellEditor: CellEditor,
         cellEditorParams: (p: { data: Item }) => ({
           typed: p.data.kind === 'security' ? p.data.row.symbol : '',
+          names: [],
         }),
         valueSetter: (p) => {
           const value: unknown = p.newValue
@@ -467,7 +596,12 @@ export function SheetGrid({
         suppressKeyboardEvent: (p) => onKey(p, null),
       },
       ...columns.map((c, i) => {
-        const hint = c.kind === 'field' ? FIELDS[c.field].description : c.header
+        const hint =
+          c.kind === 'field'
+            ? FIELDS[c.field].description
+            : c.kind === 'chart'
+              ? `${CHARTS[c.chart].label}, ${c.period}. Sorts by: ${CHARTS[c.chart].number}`
+              : c.header
         return columnDef(c, columns, extras(c.id, i + 1, hint))
       }),
       {
@@ -484,9 +618,49 @@ export function SheetGrid({
     ]
   }, [columns, sort, onSort, onEditColumn])
 
+  // The current cell, by ids: the grid itself only knows a row's position, and rows move.
+  const grid = useRef<AgGridReact<Item>>(null)
+  const [at, setAt] = useState<{ row: string; column: string } | null>(null)
+  const followFocus = useCallback((e: { api: GridApi<Item> }) => {
+    const focused = e.api.getFocusedCell()
+    const row = focused && e.api.getDisplayedRowAtIndex(focused.rowIndex)?.data?.id
+    const column = focused?.column.getColId()
+    if (!row || !column) return
+    setAt((was) => (was?.row === row && was.column === column ? was : { row, column }))
+  }, [])
+  // The grid keeps the focus at its position when rows move, which is then another security:
+  // what is typed next would go there. Take it along with its row, in the same step.
+  useLayoutEffect(() => {
+    const before = order.current
+    order.current = items.map((i) => i.id)
+    const api = grid.current?.api
+    const focused = api?.getFocusedCell()
+    const row = focused && before[focused.rowIndex]
+    const index = row ? order.current.indexOf(row) : -1
+    if (!api || !focused || index < 0 || index === focused.rowIndex) return
+    if (document.activeElement?.closest('.ag-cell')) api.setFocusedCell(index, focused.column)
+    // The user is typing elsewhere: don't take the focus, but don't mark a wrong cell either.
+    else api.clearFocusedCell()
+  }, [items])
+  // Changing tabs with the keyboard must not lose what is being typed in a cell.
+  useLayoutEffect(() => () => grid.current?.api?.stopEditing(), [])
+  const current = useMemo<CurrentCell | null>(() => {
+    const item = items.find((i) => i.id === at?.row)
+    if (!at || item?.kind !== 'security') return null
+    const column = columns.find((c) => c.id === at.column) ?? null
+    if (!column && at.column !== SYMBOL) return null
+    return { row: item.row, column, cell: item.cells[at.column] }
+  }, [items, columns, at])
+
+  const onBarDone = () => {
+    const api = grid.current?.api
+    const index = at && api?.getRowNode(at.row)?.rowIndex
+    if (at && typeof index === 'number') api?.setFocusedCell(index, at.column)
+  }
+
   const onCellDoubleClicked = (e: CellDoubleClickedEvent<Item>) => {
     const column = columns.find((c) => c.id === e.column.getColId())
-    if (column?.kind === 'field' && e.data?.kind === 'security') openGraph(e.data.row.symbol)
+    if (column && isLive(column) && e.data?.kind === 'security') openGraph(e.data.row.symbol)
   }
 
   const onRowDragEnd = (e: RowDragEndEvent<Item>) => {
@@ -519,28 +693,44 @@ export function SheetGrid({
   }
 
   return (
-    <div className="min-h-0 flex-1">
-      <AgGridReact<Item>
-        theme={theme}
-        context={context}
-        rowData={items}
-        columnDefs={columnDefs}
-        // Sorting is the sheet's own (within groups); values are text the sheet formatted.
-        defaultColDef={{ sortable: false, resizable: true, cellDataType: false }}
-        getRowId={(p) => p.data.id}
-        isFullWidthRow={(p) => p.rowNode.data?.kind === 'group'}
-        fullWidthCellRenderer={GroupHeading}
-        rowDragManaged
-        suppressMoveWhenRowDragging
-        onRowDragEnd={onRowDragEnd}
-        onColumnMoved={onColumnMoved}
-        onColumnResized={onColumnResized}
-        onCellDoubleClicked={onCellDoubleClicked}
-        enterNavigatesVerticallyAfterEdit
-        stopEditingWhenCellsLoseFocus
-        suppressDragLeaveHidesColumns
-        animateRows={false}
+    <>
+      <FormulaBar
+        current={current}
+        columns={columns}
+        onCommit={(rowId, columnId, text) =>
+          edit((s) =>
+            columnId === SYMBOL ? setSymbol(s, rowId, text) : setCell(s, rowId, columnId, text),
+          )
+        }
+        onDone={onBarDone}
+        onEditing={onBarEditing}
       />
-    </div>
+      <div className="min-h-0 flex-1">
+        <AgGridReact<Item>
+          ref={grid}
+          onCellFocused={followFocus}
+          onModelUpdated={followFocus}
+          theme={theme}
+          context={context}
+          rowData={items}
+          columnDefs={columnDefs}
+          // Sorting is the sheet's own (within groups); values are text the sheet formatted.
+          defaultColDef={{ sortable: false, resizable: true, cellDataType: false }}
+          getRowId={(p) => p.data.id}
+          isFullWidthRow={(p) => p.rowNode.data?.kind === 'group'}
+          fullWidthCellRenderer={GroupHeading}
+          rowDragManaged
+          suppressMoveWhenRowDragging
+          onRowDragEnd={onRowDragEnd}
+          onColumnMoved={onColumnMoved}
+          onColumnResized={onColumnResized}
+          onCellDoubleClicked={onCellDoubleClicked}
+          enterNavigatesVerticallyAfterEdit
+          stopEditingWhenCellsLoseFocus
+          suppressDragLeaveHidesColumns
+          animateRows={false}
+        />
+      </div>
+    </>
   )
 }
