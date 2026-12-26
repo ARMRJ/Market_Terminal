@@ -102,3 +102,64 @@ export function alertsMessage(a: Alerts, timezone: string): string | null {
   }
   return a.alerts.length === 0 ? 'No alerts in force' : null
 }
+
+export type ConditionKind =
+  | 'clear'
+  | 'partly'
+  | 'cloudy'
+  | 'fog'
+  | 'haze'
+  | 'wind'
+  | 'drizzle'
+  | 'rain'
+  | 'heavy-rain'
+  | 'snow'
+  | 'ice'
+  | 'thunder'
+  | 'tornado'
+
+/** First match wins, so the weather that matters most comes first. */
+const KINDS: [RegExp, ConditionKind][] = [
+  [/tornado|funnel|waterspout/, 'tornado'],
+  [/thunder/, 'thunder'],
+  [/hail|ice pellets|freezing (rain|drizzle)/, 'ice'],
+  [/(snow|flurr).*(rain|drizzle|shower)|(rain|drizzle|shower).*(snow|flurr)/, 'ice'], // mixed
+  [/snow|flurr|blizzard|ice crystals/, 'snow'],
+  [/drizzle/, 'drizzle'],
+  [/heavy (rain|shower)|downpour/, 'heavy-rain'],
+  [/rain|shower/, 'rain'],
+  [/fog|mist/, 'fog'],
+  [/haze|smoke|dust|sand/, 'haze'],
+  [
+    /mainly (clear|sunny)|partly|mix of sun|few clouds|cloudy periods|clearing|increasing cloud/,
+    'partly',
+  ],
+  [/cloud|overcast/, 'cloudy'],
+  [/clear|sun/, 'clear'],
+  [/wind|squall/, 'wind'],
+]
+
+/** The icon for a source's wording (ECCC's free text or our WMO labels). Null: not recognised. */
+export function conditionKind(condition: string | null): ConditionKind | null {
+  // "Snow showers" are snow, not snow mixed with showers.
+  const text = (condition ?? '').toLowerCase().replaceAll('snow shower', 'snow')
+  return KINDS.find(([pattern]) => pattern.test(text))?.[1] ?? null
+}
+
+/** Whether the sun is down at the place; day if its sunrise and sunset aren't known. */
+export function isNight(
+  iso: string,
+  days: readonly Pick<Day, 'date' | 'sunrise' | 'sunset'>[],
+  timezone: string,
+): boolean {
+  const date = new Date(iso).toLocaleDateString('en-CA', { timeZone: timezone })
+  const day = days.find((d) => d.date === date)
+  if (!day?.sunrise || !day.sunset) return false
+  const time = Date.parse(iso)
+  return time < Date.parse(day.sunrise) || time >= Date.parse(day.sunset)
+}
+
+/** Late in the day only tonight's forecast is left, so the row's condition is the night's. */
+export function isNightOnly(d: Pick<Day, 'summary' | 'night_summary' | 'filled'>): boolean {
+  return !d.summary && !!d.night_summary && !isFilled(d, 'condition')
+}

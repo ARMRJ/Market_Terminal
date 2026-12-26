@@ -4,10 +4,13 @@ import {
   alertsMessage,
   clockAt,
   compass,
+  conditionKind,
   formatDay,
   formatValue,
   formatWind,
   isFilled,
+  isNight,
+  isNightOnly,
   type Place,
   placeLabel,
   placeQuery,
@@ -96,5 +99,50 @@ describe('alerts', () => {
     )
     expect(alertsMessage({ ...none, error: 'down' }, zone)).toMatch(/unavailable.*12:00/)
     expect(alertsMessage({ ...none, covered: false }, zone)).toMatch(/only available for Canada/)
+  })
+})
+
+describe('condition icons', () => {
+  it.each([
+    ['Clear', 'clear'],
+    ['Sunny', 'clear'],
+    ['Sunny. Wind up to 15 km/h.', 'clear'],
+    ['Mainly clear', 'partly'],
+    ['A mix of sun and cloud', 'partly'],
+    ['Mainly cloudy', 'cloudy'],
+    ['Overcast', 'cloudy'],
+    ['Freezing fog', 'fog'],
+    ['Light drizzle', 'drizzle'],
+    ['Chance of showers', 'rain'],
+    ['Heavy rain', 'heavy-rain'],
+    ['Light freezing rain', 'ice'],
+    ['Rain or snow', 'ice'],
+    ['Chance of flurries or rain showers', 'ice'],
+    ['Light snow showers', 'snow'],
+    ['Chance of flurries', 'snow'],
+    ['Thunderstorm with hail', 'thunder'],
+    ['Something new', null],
+    [null, null],
+  ])('%s is %s', (text, kind) => {
+    expect(conditionKind(text)).toBe(kind)
+  })
+
+  it('knows night from the sunrise and sunset of the place’s own date', () => {
+    const days = [
+      { date: '2026-12-24', sunrise: '2026-12-24T12:50:00Z', sunset: '2026-12-24T21:55:00Z' },
+      { date: '2026-12-25', sunrise: null, sunset: null },
+    ]
+    const night = (iso: string) => isNight(iso, days, 'America/Toronto')
+    expect(night('2026-12-24T12:00:00Z')).toBe(true)
+    expect(night('2026-12-24T17:00:00Z')).toBe(false)
+    expect(night('2026-12-25T02:00:00Z')).toBe(true) // still the 24th there
+    expect(night('2026-12-25T17:00:00Z')).toBe(false)
+  })
+
+  it('treats a day with only its night left as night', () => {
+    const tonight = { summary: null, night_summary: 'Clear. Low -12.', filled: [] }
+    expect(isNightOnly(tonight)).toBe(true)
+    expect(isNightOnly({ ...tonight, filled: ['condition'] })).toBe(false)
+    expect(isNightOnly({ ...tonight, summary: 'Sunny.' })).toBe(false)
   })
 })

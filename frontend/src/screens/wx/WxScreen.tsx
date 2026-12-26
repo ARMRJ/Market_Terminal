@@ -4,6 +4,7 @@ import { cn } from '@/lib/utils'
 import { inRadarArea, modeForTemperature, radarMode } from '@/radar/radar'
 import { usePanelValue } from '../panelState'
 import { registerScreen, type ScreenProps } from '../registry'
+import { ConditionIcon } from './ConditionIcon'
 import { RadarPanel } from './RadarPanel'
 import { usePlaces, useWeather } from './useWeather'
 import {
@@ -15,6 +16,8 @@ import {
   formatValue,
   formatWind,
   isFilled,
+  isNight,
+  isNightOnly,
   type Place,
   placeLabel,
   placeQuery,
@@ -204,6 +207,10 @@ function Hours({ weather, place }: { weather: Weather; place: Place }) {
                 {weekdayAt(h.time, place.timezone)} {clockAt(h.time, place.timezone)}
               </td>
               <td className="max-w-48 truncate px-2" title={h.condition ?? undefined}>
+                <ConditionIcon
+                  condition={h.condition}
+                  night={isNight(h.time, weather.days, place.timezone)}
+                />
                 {value(['condition'], h.condition ?? '—')}
               </td>
               <td className={cell}>{value(['temperature'], formatValue(h.temperature))}</td>
@@ -245,6 +252,7 @@ function Days({ weather, place }: { weather: Weather; place: Place }) {
                 {formatDay(d.date)}
               </td>
               <td className="max-w-56 truncate px-2" title={words || undefined}>
+                <ConditionIcon condition={d.condition} night={isNightOnly(d)} />
                 {value(['condition'], d.condition ?? '—')}
               </td>
               <td className={cell}>{value(['high'], formatValue(d.high))}</td>

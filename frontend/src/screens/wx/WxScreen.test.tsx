@@ -81,7 +81,7 @@ const FRAME = Date.parse('2026-12-24T17:36:00Z') / 1000
 const setRadar = vi.fn()
 const destroy = vi.fn()
 
-function show(args: string[], places: Place[]) {
+function show(args: string[], places: Place[], report = weather) {
   GET.mockImplementation(async (path: string) => ({
     data: path.endsWith('/places')
       ? { places, error: null }
@@ -89,7 +89,7 @@ function show(args: string[], places: Place[]) {
         ? path.endsWith('.png')
           ? undefined
           : { kind: 'rain', frames: [FRAME - 360, FRAME], max_zoom: 8, source: 'EC', error: null }
-        : weather,
+        : report,
   }))
   createPlaceMap.mockReturnValue({ setRadar, destroy })
   render(
@@ -142,6 +142,48 @@ describe('WX', () => {
     show(['LONDON'], [uk])
     expect(await screen.findByText(/Radar is only available/)).toBeTruthy()
     expect(createPlaceMap).not.toHaveBeenCalled()
+  })
+
+  it('puts an icon before the conditions in both tables', async () => {
+    const row = {
+      source: 'EC',
+      filled: [],
+      condition: 'Light Rain',
+      precip_chance: null,
+      precip_mm: null,
+      wind_gust: null,
+      uv: null,
+    }
+    show(['LONDON'], [uk], {
+      ...weather,
+      hours: [
+        {
+          ...row,
+          time: '2026-12-24T18:00:00Z',
+          temperature: 14,
+          feels_like: null,
+          wind_speed: null,
+          wind_direction: null,
+        },
+      ],
+      days: [
+        {
+          ...row,
+          date: '2026-12-24',
+          condition: 'Sunny',
+          summary: 'Sunny.',
+          night_summary: null,
+          high: 16,
+          low: 2,
+          sunrise: null,
+          sunset: null,
+        },
+      ],
+    })
+    const hours = await screen.findByRole('table', { name: 'Next 48 hours' })
+    expect(hours.querySelector('[data-condition="rain"]')).toBeTruthy()
+    const days = screen.getByRole('table', { name: 'Next 14 days' })
+    expect(days.querySelector('[data-condition="clear"]')).toBeTruthy()
   })
 
   it('says when nothing matches', async () => {
