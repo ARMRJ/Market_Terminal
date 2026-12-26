@@ -5,7 +5,7 @@ PY   := $(VENV)/bin/python
 BIN  := $(VENV)/bin
 API_PORT := 8765
 
-.PHONY: help install dev api web desktop desktop-dev build test lint format typecheck ingest gen-client check-yahoo check-weather
+.PHONY: help install dev api web desktop desktop-dev build test lint format typecheck ingest load-indices gen-client check-yahoo check-weather
 
 help:
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -32,6 +32,9 @@ desktop-dev: ## Desktop app with hot reload (starts Vite if it isn't running)
 
 ingest: ## Fetch what's missing for all series, or force one: SERIES="FX:USDCAD" (close the app first)
 	$(PY) -m market_terminal.ingest $(SERIES)
+
+load-indices: ## Add S&P 500 and S&P/TSX Composite stocks and sector ETFs (close the app first): ARGS="etfs"
+	$(PY) -m market_terminal.ingest.indices $(ARGS)
 
 check-yahoo: ## Test Yahoo Finance directly, bypassing the app: make check-yahoo SYMBOL=AAPL
 	$(PY) -c "from market_terminal.adapters.yahoo import YahooFinance as Y; y = Y(); print(y.lookup('$(or $(SYMBOL),AAPL)')); print(len(y.fetch('$(or $(SYMBOL),AAPL)').bars), 'bars')"

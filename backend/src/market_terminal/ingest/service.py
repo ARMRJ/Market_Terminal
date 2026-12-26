@@ -18,7 +18,12 @@ from datetime import UTC, date, datetime, timedelta
 from market_terminal.domain.adjust import worst_difference
 from market_terminal.domain.instruments import check_details, class_for
 from market_terminal.domain.models import FetchedSeries, IngestRun, SeriesDef, parse_frequency
-from market_terminal.domain.ports import DetailsLookup, SeriesProvider, SymbolLookup
+from market_terminal.domain.ports import (
+    DetailsLookup,
+    RateLimitedError,
+    SeriesProvider,
+    SymbolLookup,
+)
 from market_terminal.ingest.freshness import SLOW, is_due
 from market_terminal.store import DuplicateSeriesError, SeriesStore
 
@@ -71,7 +76,9 @@ class IngestService:
         self._updating: set[str] = set()
         #: One per series, held during its fetch so two never overlap.
         self._series_locks: dict[str, threading.Lock] = {}
-        #: Guards the three collections above; held only briefly.
+        #: Providers that refused a request, and when to try them again.
+        self._limited: dict[str, datetime] = {}
+        #: Guards the four collections above; held only briefly.
         self._state_lock = threading.Lock()
 
     def watch(self, series_ids: Iterable[str]) -> None:
@@ -108,7 +115,7 @@ class IngestService:
 
     def _due(self, series_id: str, bar_max_age: timedelta | None = None) -> bool:
         series = self._store.get_series(series_id)
-        if series is None:
+        if series is None or self.limited_for(series.provider):
             return False
         last_run = self._store.last_run(series_id)
         history_at, replaced = self._store.history_state(series_id)
@@ -123,6 +130,17 @@ class IngestService:
             self._now(),
             bar_max_age if bar_max_age is not None else self._quote_refresh,
         )
+
+    def limited_for(self, provider: str) -> float:
+        """Seconds until `provider` should be asked again after a rate limit; 0 if now."""
+        with self._state_lock:
+            until = self._limited.get(provider)
+        return max(0.0, (until - self._now()).total_seconds()) if until else 0.0
+
+    def _note_limit(self, provider: str, exc: Exception) -> None:
+        if isinstance(exc, RateLimitedError):
+            with self._state_lock:
+                self._limited[provider] = self._now() + timedelta(seconds=exc.retry_after)
 
     # -- background updates -----------------------------------------------------------------
 
@@ -204,6 +222,7 @@ class IngestService:
                 fetched = provider.fetch(series.provider_code, None)
         except Exception as exc:  # any provider failure is recorded, not fatal
             log.warning("ingest %s failed: %s", series_id, exc)
+            self._note_limit(series.provider, exc)
             return self._record(series_id, started, 0, f"{type(exc).__name__}: {exc}")
 
         if replaced and not (fetched.observations or fetched.bars):
@@ -306,6 +325,7 @@ class IngestService:
             found = provider.details(series.provider_code)
         except Exception as exc:
             log.warning("no description for %s: %s", series.series_id, exc)
+            self._note_limit(series.provider, exc)
             return series
         known = class_for(series.series_id).detail_names
         extra = {"sector": found.sector, "industry": found.industry}

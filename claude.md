@@ -5,7 +5,7 @@ Personal Bloomberg-style market data web app. Status: phase 6 (broker import, PO
 ## Commands
 Run `make help`. Main ones: `make install`, `make dev` (browser at http://127.0.0.1:5173), `make desktop`, `make desktop-dev`, `make test`, `make lint`, `make format`, `make ingest`, `make gen-client`.
 - After changing an API endpoint or response model: `make gen-client` (regenerates `frontend/src/api/schema.d.ts`; never edit it by hand). openapi-typescript runs through `npx` with its own TypeScript 5 because the project uses TypeScript 7.
-- DuckDB allows one writing process: `make ingest`, `make dev` and `make desktop` can't hold `data/market.duckdb` at the same time. The app ingests on its own (startup catch-up, daily schedule, and when a screen opens a series that may be missing data) and G and DB have refresh buttons. `make ingest` skips up-to-date series; `SERIES=...` forces one.
+- DuckDB allows one writing process: `make ingest`, `make dev` and `make desktop` can't hold `data/market.duckdb` at the same time. The app ingests on its own (startup catch-up, daily schedule, and when a screen opens a series that may be missing data) and G and DB have refresh buttons. `make ingest` skips up-to-date series; `SERIES=...` forces one. `make load-indices` adds every S&P 500 and S&P/TSX Composite stock and 25 sector ETFs (`ingest/indices.py`; resumable, paced for Yahoo).
 - The Claude Code sandbox can't reach provider APIs (bankofcanada.ca etc.). Test adapters with recorded fixtures; live fetches happen on the user's machine.
 - Backend venv: `backend/.venv`, created with `--system-site-packages` (pywebview needs system PyGObject). pip + `pyproject.toml`, not uv (uv isn't installed here).
 - Front end: npm (no pnpm). In the Claude Code sandbox, npm needs `npm_config_cache=$TMPDIR/npm-cache`.
@@ -112,7 +112,7 @@ Each screen opens inside the current tab as a panel; a tab can hold several pane
 - One adapter per provider implements the contract. The provider used for each data type is chosen in config.
 - Modular monolith first: one codebase, clean module boundaries. Split into services only when needed.
 - The UI talks only to our API and never knows which vendor supplied data.
-- Cache between adapters and store to absorb rate limits.
+- Cache between adapters and store to absorb rate limits. An adapter raises `RateLimitedError` when refused; scheduled and background updates then leave that provider alone until its wait is over. Yahoo publishes no limit: calls are spaced 0.5 s apart, 15 min pause after a refusal.
 - Shell: pywebview opens a native window around the web UI. The backend is a local FastAPI server started alongside it. The UI uses plain HTTP (and later WebSocket) so the API can move to a remote server without front-end changes. Avoid depending on the pywebview JS bridge for data; use it only for native things (window controls, file dialogs).
 - Tabs are implemented in the front end (tab strip in HTML/JS), not as separate webviews. Tab/workspace state is serialized to JSON and persisted by the backend. For a Chrome look, use a frameless window with a custom title bar holding the tab strip; test this on Linux first (needs a GTK/WebKit or Qt backend; frameless/drag behaviour varies by platform).
 - Leave room for a streaming path later; do not build it yet.

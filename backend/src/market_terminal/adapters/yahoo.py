@@ -16,6 +16,10 @@ stocks paying in USD). yfinance drops the dividend's currency, so we can't conve
 from __future__ import annotations
 
 import math
+import threading
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import date
 from typing import Any, Protocol
 
@@ -27,7 +31,12 @@ from market_terminal.domain.models import (
     SymbolDetails,
     SymbolInfo,
 )
-from market_terminal.domain.ports import UnsupportedSymbolError
+from market_terminal.domain.ports import RateLimitedError, UnsupportedSymbolError
+
+#: Shortest time between two calls. Yahoo publishes no limit; bursts are what it refuses.
+MIN_INTERVAL_S = 0.5
+#: Leave Yahoo alone this long after a refusal (it doesn't say how long).
+RATE_LIMIT_WAIT_S = 15 * 60
 
 # Yahoo instrumentType -> our series-id class prefix.
 ASSET_CLASSES = {
@@ -56,6 +65,27 @@ class _YFinanceClient:
     """The real yfinance calls. Network failures raise; "no such ticker" and "nothing new
     since `start`" are normal answers, not errors."""
 
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._next_call = 0.0
+
+    @contextmanager
+    def _call(self) -> Iterator[None]:
+        """Space calls out, across threads, and report a refusal as our own error."""
+        from yfinance.exceptions import YFRateLimitError
+
+        with self._lock:
+            now = time.monotonic()
+            at = max(now, self._next_call)
+            self._next_call = at + MIN_INTERVAL_S
+        time.sleep(at - now)
+        try:
+            yield
+        except YFRateLimitError as exc:
+            raise RateLimitedError(
+                RATE_LIMIT_WAIT_S, "Yahoo Finance is refusing requests for now"
+            ) from exc
+
     def history(self, symbol: str, start: date | None) -> Any:
         import pandas as pd
         import yfinance as yf  # imported lazily: heavy, and only needed when fetching
@@ -63,9 +93,10 @@ class _YFinanceClient:
 
         span: dict[str, str] = {"start": start.isoformat()} if start else {"period": "max"}
         try:
-            return yf.Ticker(symbol).history(
-                interval="1d", auto_adjust=False, actions=True, raise_errors=True, **span
-            )
+            with self._call():
+                return yf.Ticker(symbol).history(
+                    interval="1d", auto_adjust=False, actions=True, raise_errors=True, **span
+                )
         except YFPricesMissingError:
             if start is None:
                 raise
@@ -77,21 +108,24 @@ class _YFinanceClient:
 
         ticker = yf.Ticker(symbol)
         try:
-            md = dict(ticker.get_history_metadata() or {})
+            with self._call():
+                md = dict(ticker.get_history_metadata() or {})
             if md.get("instrumentType"):
                 return md
             # get_history_metadata() swallows network errors and returns nothing, so empty
             # metadata can mean "no such ticker" OR "Yahoo unreachable / rate-limiting".
             # A strict request tells them apart: the second raises with the real reason.
-            ticker.history(period="5d", interval="1d", raise_errors=True)
-            return dict(ticker.get_history_metadata() or {})
+            with self._call():
+                ticker.history(period="5d", interval="1d", raise_errors=True)
+                return dict(ticker.get_history_metadata() or {})
         except YFTickerMissingError:
             return {}  # unknown ticker
 
     def info(self, symbol: str) -> dict[str, Any]:
         import yfinance as yf
 
-        return dict(yf.Ticker(symbol).info or {})
+        with self._call():
+            return dict(yf.Ticker(symbol).info or {})
 
 
 def _number(value: Any) -> float | None:
