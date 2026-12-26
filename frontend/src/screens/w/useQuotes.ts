@@ -5,6 +5,9 @@ import type { components } from '@/api/schema'
 
 export type Quote = components['schemas']['Quote']
 
+/** The most symbols the API takes in one request. */
+const MAX_IDS = 200
+
 const quotesKey = (symbols: readonly string[]) => ['quotes', ...symbols] as const
 
 /**
@@ -17,12 +20,19 @@ export function useQuotes(symbols: readonly string[], pollMs: number) {
   const query = useQuery({
     queryKey: quotesKey(symbols),
     queryFn: async ({ signal }) => {
-      const { data, error } = await api.GET('/api/quotes', {
-        params: { query: { ids: [...symbols] } },
-        signal,
-      })
-      if (error || !data) throw new Error(errorMessage(error, 'Could not load quotes'))
-      return data
+      const parts: string[][] = []
+      for (let i = 0; i < symbols.length; i += MAX_IDS) parts.push(symbols.slice(i, i + MAX_IDS))
+      const quotes = await Promise.all(
+        parts.map(async (ids) => {
+          const { data, error } = await api.GET('/api/quotes', {
+            params: { query: { ids } },
+            signal,
+          })
+          if (error || !data) throw new Error(errorMessage(error, 'Could not load quotes'))
+          return data
+        }),
+      )
+      return quotes.flat()
     },
     enabled: symbols.length > 0,
     refetchInterval: pollMs,

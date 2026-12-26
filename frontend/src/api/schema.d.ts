@@ -140,7 +140,7 @@ export interface paths {
         };
         /**
          * Series Usage
-         * @description The watchlists and portfolio symbols that use a series.
+         * @description The worksheets and portfolio symbols that use a series.
          */
         get: operations["series_usage_api_series__series_id__usage_get"];
         put?: never;
@@ -401,15 +401,18 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/watchlists": {
+    "/api/worksheets": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** List Watchlists */
-        get: operations["list_watchlists_api_watchlists_get"];
+        /**
+         * List Worksheets
+         * @description Every worksheet, in tab order.
+         */
+        get: operations["list_worksheets_api_worksheets_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -418,7 +421,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/watchlists/{name}": {
+    "/api/worksheets/{name}": {
         parameters: {
             query?: never;
             header?: never;
@@ -427,13 +430,50 @@ export interface paths {
         };
         get?: never;
         /**
-         * Put Watchlist
-         * @description Create or replace a named watchlist.
+         * Put Worksheet
+         * @description Create or replace a worksheet. A new one goes after the others.
          */
-        put: operations["put_watchlist_api_watchlists__name__put"];
+        put: operations["put_worksheet_api_worksheets__name__put"];
         post?: never;
-        /** Delete Watchlist */
-        delete: operations["delete_watchlist_api_watchlists__name__delete"];
+        /** Delete Worksheet */
+        delete: operations["delete_worksheet_api_worksheets__name__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/worksheets/{name}/rename": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rename Worksheet */
+        post: operations["rename_worksheet_api_worksheets__name__rename_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/worksheet-order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Order Worksheets
+         * @description Set the tab order: these sheets first, in this order.
+         */
+        put: operations["order_worksheets_api_worksheet_order_put"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1144,6 +1184,22 @@ export interface components {
             change_pct: number | null;
             /** Volume */
             volume: number | null;
+            /** Open */
+            open?: number | null;
+            /** High */
+            high?: number | null;
+            /** Low */
+            low?: number | null;
+            /** High 52W */
+            high_52w?: number | null;
+            /** Low 52W */
+            low_52w?: number | null;
+            /** Change 1M Pct */
+            change_1m_pct?: number | null;
+            /** Change Ytd Pct */
+            change_ytd_pct?: number | null;
+            /** Change 1Y Pct */
+            change_1y_pct?: number | null;
             /** Date */
             date: string | null;
             /** Prev Date */
@@ -1245,8 +1301,8 @@ export interface components {
          * @description Where a series is used. Those screens would add it back after it is removed.
          */
         SeriesUsage: {
-            /** Watchlists */
-            watchlists: string[];
+            /** Worksheets */
+            worksheets: string[];
             /** Positions */
             positions: string[];
         };
@@ -1357,23 +1413,6 @@ export interface components {
             /** Context */
             ctx?: Record<string, never>;
         };
-        /** WatchlistIn */
-        WatchlistIn: {
-            /** Symbols */
-            symbols: string[];
-        };
-        /** WatchlistOut */
-        WatchlistOut: {
-            /** Name */
-            name: string;
-            /** Symbols */
-            symbols: string[];
-            /**
-             * Updated At
-             * Format: date-time
-             */
-            updated_at: string;
-        };
         /** WeatherResponse */
         WeatherResponse: {
             current: components["schemas"]["CurrentWeather"] | null;
@@ -1398,6 +1437,47 @@ export interface components {
             notes: string[];
             /** Errors */
             errors: string[];
+        };
+        /** WorksheetIn */
+        WorksheetIn: {
+            /** Version */
+            version: number;
+            /** Data */
+            data: {
+                [key: string]: unknown;
+            };
+            /** Symbols */
+            symbols: string[];
+        };
+        /** WorksheetOrder */
+        WorksheetOrder: {
+            /** Names */
+            names: string[];
+        };
+        /** WorksheetOut */
+        WorksheetOut: {
+            /** Name */
+            name: string;
+            /** Position */
+            position: number;
+            /** Version */
+            version: number;
+            /** Data */
+            data: {
+                [key: string]: unknown;
+            };
+            /** Symbols */
+            symbols: string[];
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** WorksheetRename */
+        WorksheetRename: {
+            /** Name */
+            name: string;
         };
         /** Workspace */
         Workspace: {
@@ -2134,7 +2214,7 @@ export interface operations {
             };
         };
     };
-    list_watchlists_api_watchlists_get: {
+    list_worksheets_api_worksheets_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -2149,12 +2229,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WatchlistOut"][];
+                    "application/json": components["schemas"]["WorksheetOut"][];
                 };
             };
         };
     };
-    put_watchlist_api_watchlists__name__put: {
+    put_worksheet_api_worksheets__name__put: {
         parameters: {
             query?: never;
             header?: never;
@@ -2165,7 +2245,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["WatchlistIn"];
+                "application/json": components["schemas"]["WorksheetIn"];
             };
         };
         responses: {
@@ -2175,8 +2255,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WatchlistOut"];
+                    "application/json": components["schemas"]["WorksheetOut"];
                 };
+            };
+            /** @description Worksheet too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -2189,7 +2276,7 @@ export interface operations {
             };
         };
     };
-    delete_watchlist_api_watchlists__name__delete: {
+    delete_worksheet_api_worksheets__name__delete: {
         parameters: {
             query?: never;
             header?: never;
@@ -2207,8 +2294,86 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description No such list */
+            /** @description No such sheet */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rename_worksheet_api_worksheets__name__rename_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorksheetRename"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such sheet */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Name taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    order_worksheets_api_worksheet_order_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorksheetOrder"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };

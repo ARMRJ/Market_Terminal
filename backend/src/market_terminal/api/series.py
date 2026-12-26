@@ -66,7 +66,8 @@ class SeriesInfo(BaseModel):
 class SeriesUsage(BaseModel):
     """Where a series is used. Those screens would add it back after it is removed."""
 
-    watchlists: list[str]
+    #: Names of the W sheets that list it.
+    worksheets: list[str]
     #: Portfolio symbols priced by this series.
     positions: list[str]
 
@@ -274,7 +275,7 @@ def refresh_series(series_id: str, store: StoreDep, ingest: IngestDep) -> Series
 
 @router.get("/{series_id}/usage", responses={404: {"description": "Unknown series"}})
 def series_usage(series_id: str, store: StoreDep) -> SeriesUsage:
-    """The watchlists and portfolio symbols that use a series."""
+    """The worksheets and portfolio symbols that use a series."""
     series = _resolve(store, series_id)
 
     def uses(symbol: str) -> bool:
@@ -284,7 +285,7 @@ def series_usage(series_id: str, store: StoreDep) -> SeriesUsage:
             return False
 
     return SeriesUsage(
-        watchlists=[w.name for w in store.watchlists() if any(uses(s) for s in w.symbols)],
+        worksheets=[w.name for w in store.worksheets() if any(uses(s) for s in w.symbols)],
         positions=sorted(
             s.symbol for s in store.symbol_settings().values() if uses(s.quote_symbol)
         ),

@@ -72,9 +72,9 @@ describe('filterSeries', () => {
 
 describe('usageWarning', () => {
   it('names the places that use the series', () => {
-    expect(usageWarning({ watchlists: [], positions: [] })).toBeNull()
-    expect(usageWarning({ watchlists: ['Tech', 'All'], positions: ['ABC'] })).toBe(
-      'Used in watchlists: Tech, All; portfolio: ABC. Opening those will add it again.',
+    expect(usageWarning({ worksheets: [], positions: [] })).toBeNull()
+    expect(usageWarning({ worksheets: ['Tech', 'All'], positions: ['ABC'] })).toBe(
+      'Used in worksheets: Tech, All; portfolio: ABC. Opening those will add it again.',
     )
   })
 })

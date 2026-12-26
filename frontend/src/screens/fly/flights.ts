@@ -3,7 +3,7 @@
  * and units. No map library here; charts/flightMap.ts draws what these compute.
  */
 import type { components } from '@/api/schema'
-import { formatNumber, formatSigned } from '../mon/watchlist'
+import { formatNumber, formatSigned } from '@/lib/format'
 
 export type Flight = components['schemas']['Flight']
 export type FlightsResponse = components['schemas']['FlightsResponse']

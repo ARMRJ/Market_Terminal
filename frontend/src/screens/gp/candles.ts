@@ -1,7 +1,7 @@
 /** GP's data mapping: our series into candles for the TA chart. Pure, tested. */
 import type { SeriesData } from '@/api/client'
 import type { Candle } from '@/charts/taChart'
-import { decimalsFor } from '../mon/watchlist'
+import { decimalsFor } from '@/lib/format'
 
 /** `2026-11-18` → UTC midnight in ms (the chart runs in UTC, so the date shows as is). */
 export const dayToMs = (day: string) => Date.parse(`${day}T00:00:00Z`)

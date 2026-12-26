@@ -58,9 +58,9 @@ export function filterSeries(
 }
 
 /** What to warn about before removing a series: the places that would add it back. */
-export function usageWarning(usage: { watchlists: string[]; positions: string[] }): string | null {
+export function usageWarning(usage: { worksheets: string[]; positions: string[] }): string | null {
   const places = [
-    usage.watchlists.length > 0 && `watchlists: ${usage.watchlists.join(', ')}`,
+    usage.worksheets.length > 0 && `worksheets: ${usage.worksheets.join(', ')}`,
     usage.positions.length > 0 && `portfolio: ${usage.positions.join(', ')}`,
   ].filter((p): p is string => p !== false)
   return places.length > 0 ? `Used in ${places.join('; ')}. Opening those will add it again.` : null

@@ -75,7 +75,7 @@ class IngestService:
         self._state_lock = threading.Lock()
 
     def watch(self, series_ids: Iterable[str]) -> None:
-        """Note that a screen (MON) is showing these series now, so `refresh_watched`
+        """Note that a screen (W) is showing these series now, so `refresh_watched`
         keeps them fresh during the day. Forgotten once nobody asks for a while."""
         now = self._now()
         with self._state_lock:

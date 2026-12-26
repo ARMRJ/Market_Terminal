@@ -1,4 +1,4 @@
-"""Quotes for MON: the latest stored value of each series and its change from the previous
+"""Quotes for W: the latest stored value of each series and its change from the previous
 one. Read from the store only; asking for quotes starts a background update of
 any that are due, and marks them as watched so the scheduler keeps them fresh."""
 
@@ -34,6 +34,18 @@ class Quote(BaseModel):
     #: where the change itself is the meaningful number.
     change_pct: float | None
     volume: float | None
+    #: The latest bar's open, high and low (bar series only).
+    open: float | None = None
+    high: float | None = None
+    low: float | None = None
+    #: Highest and lowest value over the year to `date` (bar highs/lows where available).
+    high_52w: float | None = None
+    low_52w: float | None = None
+    #: Percent change over one month, since the end of last year, and over one year. None
+    #: for series quoted in percent, as with `change_pct`.
+    change_1m_pct: float | None = None
+    change_ytd_pct: float | None = None
+    change_1y_pct: float | None = None
     #: Date of `last`, and of the value it is compared with.
     date: dt.date | None
     prev_date: dt.date | None
@@ -78,6 +90,14 @@ def quote_for(
         if change is not None and prev and prev[1] != 0 and not _is_percent(series)
         else None
     )
+    stats = store.period_stats(series.series_id)
+    percent = _is_percent(series)
+
+    def since(base: float | None) -> float | None:
+        if percent or last is None or base is None or base == 0:
+            return None
+        return (last[1] - base) / base * 100
+
     ok = store.last_run(series.series_id, status="ok")
     run = store.last_run(series.series_id)
     return Quote(
@@ -91,6 +111,14 @@ def quote_for(
         change=change,
         change_pct=change_pct,
         volume=last[2] if last else None,
+        open=stats.open,
+        high=stats.high,
+        low=stats.low,
+        high_52w=stats.high_52w,
+        low_52w=stats.low_52w,
+        change_1m_pct=since(stats.month_ago),
+        change_ytd_pct=since(stats.year_end),
+        change_1y_pct=since(stats.year_ago),
         date=last[0] if last else None,
         prev_date=prev[0] if prev else None,
         as_of=ok.finished_at if ok else None,

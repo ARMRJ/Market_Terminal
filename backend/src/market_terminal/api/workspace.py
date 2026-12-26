@@ -1,7 +1,7 @@
-"""Workspace persistence: the front end's tabs and panels, and named watchlists.
+"""Workspace persistence: the front end's tabs and panels, and W's named worksheets.
 
-The workspace is one JSON document the front end owns and versions (it migrates old
-versions itself); the API only checks its size and stores it locally."""
+The workspace and each worksheet are JSON documents the front end owns and versions (it
+migrates old versions itself); the API only checks their size and stores them locally."""
 
 import json
 from datetime import UTC, datetime
@@ -11,15 +11,18 @@ from fastapi import APIRouter, HTTPException, Path
 from pydantic import BaseModel, Field
 
 from market_terminal.api.series import StoreDep
+from market_terminal.store.workspace_store import WorksheetExistsError
 
 router = APIRouter(tags=["workspace"])
 
 DEFAULT_ID = "default"
 #: Generous for tabs, settings and drawings; stops a runaway client filling the disk.
 MAX_WORKSPACE_BYTES = 2_000_000
-MAX_WATCHLIST_SYMBOLS = 500
+MAX_WORKSHEET_BYTES = 1_000_000
+MAX_WORKSHEET_SYMBOLS = 500
 
-WatchlistName = Annotated[str, Path(min_length=1, max_length=60)]
+SheetName = Annotated[str, Path(min_length=1, max_length=60)]
+Symbol = Annotated[str, Field(min_length=1, max_length=40)]
 
 
 class Workspace(BaseModel):
@@ -31,16 +34,37 @@ class SavedWorkspace(Workspace):
     updated_at: datetime
 
 
-class WatchlistIn(BaseModel):
-    symbols: list[Annotated[str, Field(min_length=1, max_length=40)]] = Field(
-        max_length=MAX_WATCHLIST_SYMBOLS
-    )
+class WorksheetIn(BaseModel):
+    version: int = Field(ge=1)
+    data: dict[str, Any]
+    #: The sheet's securities, as typed; used to tell where a series is used.
+    symbols: list[Symbol] = Field(max_length=MAX_WORKSHEET_SYMBOLS)
 
 
-class WatchlistOut(BaseModel):
+class WorksheetOut(BaseModel):
     name: str
+    #: Order of the sheet tabs, from 0.
+    position: int
+    #: 0 for a list carried over from MON (`data` is `{"symbols": [...]}`).
+    version: int
+    data: dict[str, Any]
     symbols: list[str]
     updated_at: datetime
+
+
+class WorksheetRename(BaseModel):
+    name: Annotated[str, Field(min_length=1, max_length=60)]
+
+
+class WorksheetOrder(BaseModel):
+    names: list[Annotated[str, Field(min_length=1, max_length=60)]] = Field(max_length=500)
+
+
+def _clean_name(name: str) -> str:
+    clean = name.strip()
+    if not clean:
+        raise HTTPException(422, "name is empty")
+    return clean
 
 
 @router.get("/workspace")
@@ -64,29 +88,64 @@ def put_workspace(body: Workspace, store: StoreDep) -> SavedWorkspace:
     return SavedWorkspace(version=body.version, data=body.data, updated_at=now)
 
 
-@router.get("/watchlists")
-def list_watchlists(store: StoreDep) -> list[WatchlistOut]:
+@router.get("/worksheets")
+def list_worksheets(store: StoreDep) -> list[WorksheetOut]:
+    """Every worksheet, in tab order."""
     return [
-        WatchlistOut(name=w.name, symbols=w.symbols, updated_at=w.updated_at)
-        for w in store.watchlists()
+        WorksheetOut(
+            name=w.name,
+            position=w.position,
+            version=w.version,
+            data=json.loads(w.data),
+            symbols=w.symbols,
+            updated_at=w.updated_at,
+        )
+        for w in store.worksheets()
     ]
 
 
-@router.put("/watchlists/{name}")
-def put_watchlist(name: WatchlistName, body: WatchlistIn, store: StoreDep) -> WatchlistOut:
-    """Create or replace a named watchlist."""
-    clean = name.strip()
-    if not clean:
-        raise HTTPException(422, "name is empty")
+@router.put("/worksheets/{name}", responses={413: {"description": "Worksheet too large"}})
+def put_worksheet(name: SheetName, body: WorksheetIn, store: StoreDep) -> WorksheetOut:
+    """Create or replace a worksheet. A new one goes after the others."""
+    clean = _clean_name(name)
+    data = json.dumps(body.data, separators=(",", ":"))
+    if len(data.encode()) > MAX_WORKSHEET_BYTES:
+        raise HTTPException(413, f"Worksheet larger than {MAX_WORKSHEET_BYTES} bytes")
     symbols = list(dict.fromkeys(s.strip().upper() for s in body.symbols if s.strip()))
-    now = datetime.now(UTC)
-    store.save_watchlist(clean, symbols, now)
-    return WatchlistOut(name=clean, symbols=symbols, updated_at=now)
+    saved = store.save_worksheet(clean, body.version, data, symbols, datetime.now(UTC))
+    return WorksheetOut(
+        name=clean,
+        position=saved.position,
+        version=body.version,
+        data=body.data,
+        symbols=symbols,
+        updated_at=saved.updated_at,
+    )
+
+
+@router.post(
+    "/worksheets/{name}/rename",
+    status_code=204,
+    responses={404: {"description": "No such sheet"}, 409: {"description": "Name taken"}},
+)
+def rename_worksheet(name: SheetName, body: WorksheetRename, store: StoreDep) -> None:
+    try:
+        found = store.rename_worksheet(name, _clean_name(body.name))
+    except WorksheetExistsError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    if not found:
+        raise HTTPException(404, f"No worksheet named {name}")
+
+
+@router.put("/worksheet-order", status_code=204)
+def order_worksheets(body: WorksheetOrder, store: StoreDep) -> None:
+    """Set the tab order: these sheets first, in this order."""
+    store.order_worksheets(body.names)
 
 
 @router.delete(
-    "/watchlists/{name}", status_code=204, responses={404: {"description": "No such list"}}
+    "/worksheets/{name}", status_code=204, responses={404: {"description": "No such sheet"}}
 )
-def delete_watchlist(name: WatchlistName, store: StoreDep) -> None:
-    if not store.delete_watchlist(name):
-        raise HTTPException(404, f"No watchlist named {name}")
+def delete_worksheet(name: SheetName, store: StoreDep) -> None:
+    if not store.delete_worksheet(name):
+        raise HTTPException(404, f"No worksheet named {name}")

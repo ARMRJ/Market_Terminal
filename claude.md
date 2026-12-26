@@ -13,7 +13,7 @@ Run `make help`. Main ones: `make install`, `make dev` (browser at http://127.0.
 
 ## Stack (details and rationale in docs/adr/)
 - **Backend:** Python 3.12+, FastAPI, Pydantic v2, pydantic-settings (`MT_` env prefix), DuckDB behind `SeriesStore`, httpx, APScheduler 3 (in-process). Planned: Parquet, Polars. pytest + respx, ruff, pyright.
-- **Front end:** Vite, React 19, strict TypeScript, Tailwind v4 with shadcn/ui conventions (`components.json`, `cn()` in `src/lib/utils.ts`), cmdk command bar, dnd-kit tab strip, Zustand, TanStack Query, openapi-fetch with generated types, Lightweight Charts (G), AG Grid Community (MON), KLineChart (GP). Planned: ECharts only for non-time-series views, dockview. Biome, Vitest.
+- **Front end:** Vite, React 19, strict TypeScript, Tailwind v4 with shadcn/ui conventions (`components.json`, `cn()` in `src/lib/utils.ts`), cmdk command bar, dnd-kit tab strip, Zustand, TanStack Query, openapi-fetch with generated types, Lightweight Charts (G), AG Grid Community (W, PORT, DB), KLineChart (GP). Planned: ECharts only for non-time-series views, dockview. Biome, Vitest.
 - **Desktop:** pywebview, GTK backend, frameless window (`desktop/launcher.py`).
 
 ## Repo layout
@@ -32,7 +32,7 @@ frontend/src/charts/           chart wrappers (library-specific code lives only 
 frontend/src/grid/             AG Grid setup (module registration, theme from tokens)
 frontend/src/components/ui/    shared controls (Segmented)
 frontend/src/shell/            title bar + tabs, command bar, workspace, status bar, shortcuts, session token
-frontend/src/screens/          registry.ts; one folder per function (mon/, g/), each registers itself
+frontend/src/screens/          registry.ts; one folder per function (w/, g/), each registers itself
 desktop/launcher.py            starts API thread, opens the window, JS bridge
 docs/adr/                      architecture decision records
 ```
@@ -57,13 +57,13 @@ Each screen opens inside the current tab as a panel; a tab can hold several pane
   - Alt, work everywhere including the browser: Alt+T new, Alt+W close, Alt+[ / Alt+] previous/next, Alt+1..8 jump, Alt+9 last. Matched on physical keys (`e.code`).
   - Double-click a tab to rename; middle-click closes.
 
-### MON: market monitor
-- A ticker tracker: a table of symbols the user adds and removes, showing last price, change, % change, volume and time of last update (delayed is fine for now).
-- Mixed asset classes in one list (equities, crypto, rates, FX, indices); sortable columns, colour for up/down.
-- Refreshes on a timer from our API, which reads from our store (see ingest/serve split). Refresh interval is a setting, so a streaming path can replace polling later.
-- Watchlists are saved per tab/workspace and can be named and reloaded.
-- Clicking a row can open G for that symbol.
-- Built (4): `AAPL MSFT MON` or the add box; the panel's args are the list (`ScreenProps.setArgs`). `/api/quotes` gives last, change from the previous value (no % change for Percent-unit series), volume, data date, fetch time, source, error. Polls 15s/1m/5m. Asking for quotes marks series as watched; the scheduler re-fetches watched bar series every `MT_QUOTE_REFRESH_MINUTES` (default 5). Click/Enter opens G, Delete removes. Named watchlists (Lists menu) are shared by all MON panels: `/api/watchlists`.
+### W: worksheet (replaced MON; docs/adr/0009)
+- Excel-like sheets of securities. `MON` is an alias. `W` opens the first sheet; `AAPL MSFT W` makes a new one. The panel's args mirror the sheet's symbols, so the header editor and the command bar add and remove rows.
+- Columns: live fields (`screens/w/fields.ts`), the user's own cells, and formulas (`formula.ts`; same-row cells by letter or `[Header]`, whole column as `B:B`). A formula column applies to every row and one cell can override it. Percentages are fractions in formulas.
+- Group headings hold the rows below them; drag to move, click to collapse. A header click sorts within groups and is only a view.
+- Keys: type or double-click to edit, F2 on a symbol, Enter or double-click on live data opens G, Delete clears a cell or removes a row, Ctrl+Z undoes.
+- The sheet model is pure (`sheet.ts`); `sheetStore.ts` loads once, saves 600 ms after a change and runs API calls in order. `/api/worksheets` stores each sheet as one JSON document the front end owns, plus its symbols.
+- `/api/quotes` gives last, change from the previous value (no % change for Percent-unit series), day and 52-week range, 1M/YTD/1Y change, volume, data date, fetch time, source, error. Polls 15s/1m/5m. Asking for quotes marks series as watched; the scheduler re-fetches watched bar series every `MT_QUOTE_REFRESH_MINUTES` (default 5).
 
 ### G: graph
 - Plots one or more series: `AAPL G`, `AAPL MSFT RY.TO G`, `USDCAD G`. Any series from any source can be mixed. Unknown tickers are added on demand (docs/adr/0004).
@@ -155,9 +155,10 @@ Each screen opens inside the current tab as a panel; a tab can hold several pane
 3. G complete.
    - 3a: yfinance adapter, OHLC bars, tickers on demand, candles, panes per unit, rebase/%/log, date ranges. **Built**; live check pending.
    - 3b: spreads/ratios, frequency alignment, series search, more macro adapters (BoC rates, StatCan, ECB). **Built**; live check pending (catalog codes for BoC/ECB/StatCan were entered from docs: run `make ingest` and look for failed runs).
-4. MON + GP: AG Grid watchlist on the yfinance data, polling, row click opens G. **Built**; live check pending.
+4. MON + GP: AG Grid watchlist on the yfinance data, polling, row click opens G. **Built**; MON since replaced by W (6b).
 5. Workspaces: persist and restore tabs and panels through the backend (state already has a `version` field). **Built**: `GET/PUT /api/workspace` stores one JSON document the front end owns (`shell/persist.ts` validates and migrates by `version`; `shell/useWorkspaceSync.ts` loads at start, saves 600 ms after changes and on window close, and never saves before a successful load). Screens keep settings with `usePanelValue(props, key, initial)` (`screens/panelState.ts`): G's view, GP's style/indicators/magnet and drawings per instrument, MON's refresh and list name.
 6. Broker import: parser for the user's broker, idempotent import, positions and P&L. **Built** (PORT screen; `/api/portfolio`); live check pending.
+   - 6b: W worksheet in place of MON. **Built**; live check pending.
 7. Packaging: PyInstaller build.
 
 ## Open questions

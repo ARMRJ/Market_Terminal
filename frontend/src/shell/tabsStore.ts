@@ -1,5 +1,6 @@
 import { arrayMove } from '@dnd-kit/sortable'
 import { create } from 'zustand'
+import { getScreen } from '@/screens/registry'
 
 /**
  * Tabs and their workspaces. Kept serializable (plain data, `version` field) so
@@ -125,7 +126,8 @@ export const useTabs = create<TabsData & TabsActions>()((set, get) => ({
     set({ tabs: arrayMove(tabs, from, to) })
   },
 
-  openPanel(mnemonic, args) {
+  openPanel(typed, args) {
+    const mnemonic = getScreen(typed)?.mnemonic ?? typed // MON opens W
     const panel: Panel = { id: newId('panel'), mnemonic, args }
     set((s) => ({
       tabs: s.tabs.map((t) => (t.id === s.activeId ? { ...t, panels: [...t.panels, panel] } : t)),

@@ -1,6 +1,7 @@
 from market_terminal.store.series_store import (
     AmbiguousSymbolError,
     DuplicateSeriesError,
+    PeriodStats,
     SeriesStatus,
     SeriesStore,
     StoreLockedError,
@@ -9,6 +10,7 @@ from market_terminal.store.series_store import (
 __all__ = [
     "AmbiguousSymbolError",
     "DuplicateSeriesError",
+    "PeriodStats",
     "SeriesStatus",
     "SeriesStore",
     "StoreLockedError",

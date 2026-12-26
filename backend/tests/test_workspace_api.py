@@ -50,17 +50,41 @@ def test_oversized_workspace_is_refused(client: TestClient) -> None:
     assert client.put("/api/workspace", json={"version": 1, "data": big}).status_code == 413
 
 
-def test_watchlists_crud(client: TestClient) -> None:
-    saved = client.put("/api/watchlists/Tech", json={"symbols": ["aapl", "MSFT", "AAPL"]}).json()
-    assert saved["symbols"] == ["AAPL", "MSFT"]
-    client.put("/api/watchlists/fx", json={"symbols": ["USDCAD"]})
-    names = [w["name"] for w in client.get("/api/watchlists").json()]
-    assert names == ["fx", "Tech"]  # case-insensitive order
+def sheet(*symbols: str) -> dict[str, object]:
+    return {"version": 1, "data": {"rows": list(symbols)}, "symbols": list(symbols)}
 
-    client.put("/api/watchlists/Tech", json={"symbols": ["NVDA"]})
-    tech = next(w for w in client.get("/api/watchlists").json() if w["name"] == "Tech")
-    assert tech["symbols"] == ["NVDA"]
 
-    assert client.delete("/api/watchlists/Tech").status_code == 204
-    assert client.delete("/api/watchlists/Tech").status_code == 404
-    assert [w["name"] for w in client.get("/api/watchlists").json()] == ["fx"]
+def names(client: TestClient) -> list[str]:
+    return [w["name"] for w in client.get("/api/worksheets").json()]
+
+
+def test_worksheets_crud(client: TestClient) -> None:
+    saved = client.put("/api/worksheets/Tech", json=sheet("aapl", "MSFT", "AAPL")).json()
+    assert saved["symbols"] == ["AAPL", "MSFT"] and saved["position"] == 0
+    assert saved["data"] == {"rows": ["aapl", "MSFT", "AAPL"]}  # stored as sent
+    client.put("/api/worksheets/fx", json=sheet("USDCAD"))
+    assert names(client) == ["Tech", "fx"]  # tab order: oldest first
+
+    client.put("/api/worksheets/Tech", json=sheet("NVDA"))
+    tech = client.get("/api/worksheets").json()[0]
+    assert tech["symbols"] == ["NVDA"] and tech["position"] == 0  # replacing keeps its place
+
+    assert client.delete("/api/worksheets/Tech").status_code == 204
+    assert client.delete("/api/worksheets/Tech").status_code == 404
+    assert names(client) == ["fx"]
+
+
+def test_rename_and_order_worksheets(client: TestClient) -> None:
+    for name in ("A", "B", "C"):
+        client.put(f"/api/worksheets/{name}", json=sheet())
+    assert client.post("/api/worksheets/B/rename", json={"name": "C"}).status_code == 409
+    assert client.post("/api/worksheets/Z/rename", json={"name": "Y"}).status_code == 404
+    assert client.post("/api/worksheets/B/rename", json={"name": " Banks "}).status_code == 204
+    assert names(client) == ["A", "Banks", "C"]
+    assert client.put("/api/worksheet-order", json={"names": ["C", "A"]}).status_code == 204
+    assert names(client) == ["C", "A", "Banks"]
+
+
+def test_oversized_worksheet_is_refused(client: TestClient) -> None:
+    body = {"version": 1, "data": {"blob": "x" * 1_100_000}, "symbols": []}
+    assert client.put("/api/worksheets/big", json=body).status_code == 413

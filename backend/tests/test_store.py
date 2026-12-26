@@ -1,3 +1,4 @@
+import json
 import time
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -12,7 +13,7 @@ from market_terminal.domain.models import (
     Revision,
     SeriesDef,
 )
-from market_terminal.store import SeriesStore
+from market_terminal.store import SeriesStore, series_store
 from tests.test_backup import old_database
 
 USDCAD = SeriesDef("FX:USDCAD", "boc", "FXUSDCAD", "USD/CAD")
@@ -110,3 +111,46 @@ def test_full_history_write_is_fast_enough_to_hold_the_lock() -> None:
         "FX:USDCAD", FetchedSeries(bars=[Bar(d, 1, 2, 0.5, 1.5, 1.4, None) for d in days]), "x", NOW
     )
     assert time.perf_counter() - started < 5  # row-by-row inserts took over 40 s
+
+
+def test_period_stats_for_values() -> None:
+    store = store_with_usdcad()
+    save(
+        store,
+        Observation(date(2025, 11, 17), 1.30),  # on or before a year ago
+        Observation(date(2025, 12, 31), 1.40),  # last of the previous year
+        Observation(date(2026, 3, 2), 1.50),  # 52-week high
+        Observation(date(2026, 10, 16), 1.35),  # on or before a month ago (Oct 18)
+        Observation(date(2026, 11, 18), 1.38),
+    )
+    stats = store.period_stats("FX:USDCAD")
+    assert (stats.open, stats.high, stats.low) == (None, None, None)
+    assert (stats.high_52w, stats.low_52w) == (1.50, 1.35)
+    assert (stats.month_ago, stats.year_end, stats.year_ago) == (1.35, 1.40, 1.30)
+
+
+def test_period_stats_without_data() -> None:
+    assert store_with_usdcad().period_stats("FX:USDCAD").high_52w is None
+
+
+def test_saved_watchlists_become_worksheets(tmp_path: Path) -> None:
+    path = tmp_path / "market.duckdb"
+    old_database(path)
+    conn = duckdb.connect(str(path))
+    conn.execute(
+        "INSERT INTO watchlists VALUES ('tech', '[\"AAPL\",\"MSFT\"]', '2026-12-20'), "
+        "('Banks', '[\"RY.TO\"]', '2026-12-21')"
+    )
+    conn.close()
+    store = SeriesStore(path)
+    sheets = store.worksheets()
+    assert [(w.name, w.position, w.version) for w in sheets] == [("Banks", 0, 0), ("tech", 1, 0)]
+    assert json.loads(sheets[1].data) == {"symbols": ["AAPL", "MSFT"]}
+    assert sheets[1].symbols == ["AAPL", "MSFT"]
+    store.close()
+
+
+def test_migration_numbers_are_unique() -> None:
+    """Two files with one number: a database already past it would skip the newer one."""
+    versions = [version for version, _ in series_store._migrations()]
+    assert len(versions) == len(set(versions))

@@ -3,8 +3,8 @@ import { AgGridReact } from 'ag-grid-react'
 import { AlertTriangle, Loader2, X } from 'lucide-react'
 import { useMemo } from 'react'
 import { gridTheme } from '@/grid/theme'
+import { decimalsFor, formatNumber, formatVolume } from '@/lib/format'
 import { useSeries } from '../g/useSeries'
-import { decimalsFor, formatNumber, formatVolume } from '../mon/watchlist'
 import { className, type DataRow, type DateRange, dataRows } from './database'
 
 function columnsFor(rows: DataRow[], bars: boolean): ColDef<DataRow>[] {

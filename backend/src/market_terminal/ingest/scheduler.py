@@ -22,7 +22,7 @@ DAILY_TRIGGER = CronTrigger(day_of_week="mon-fri", hour=17, minute=15, timezone=
 def start_scheduler(service: IngestService, quote_refresh: timedelta) -> BackgroundScheduler:
     scheduler = BackgroundScheduler(daemon=True)
     scheduler.add_job(service.ingest_due, DAILY_TRIGGER, id="daily", coalesce=True)
-    # Keep what MON is showing fresh during the day (delayed bars from the provider).
+    # Keep what W is showing fresh during the day (delayed bars from the provider).
     scheduler.add_job(
         service.refresh_watched,
         IntervalTrigger(seconds=max(1, round(quote_refresh.total_seconds()))),

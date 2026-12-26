@@ -10,9 +10,9 @@ import { AlertTriangle, FolderInput, Loader2, Pencil, Upload } from 'lucide-reac
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Segmented } from '@/components/ui/segmented'
 import { gridTheme } from '@/grid/theme'
-import { useQuotes } from '../mon/useQuotes'
 import { usePanelValue } from '../panelState'
 import { registerScreen, type ScreenProps } from '../registry'
+import { useQuotes } from '../w/useQuotes'
 import {
   type ClosedPosition,
   describeImport,
@@ -447,7 +447,7 @@ function PortScreen(props: ScreenProps) {
   const [messages, setMessages] = useState<string[]>([])
   const theme = useMemo(() => gridTheme(), [])
 
-  // Asking MON's quote endpoint for these registers unknown tickers (downloading their
+  // Asking W's quote endpoint for these registers unknown tickers (downloading their
   // history) and keeps them refreshed by the scheduler; reload the portfolio when they move.
   const watch = useMemo(() => symbolsToWatch(p), [p])
   const quotes = useQuotes(watch, POLL_MS)

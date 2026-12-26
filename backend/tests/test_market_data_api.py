@@ -75,12 +75,15 @@ def test_dividends_and_details_are_returned(client: TestClient) -> None:
 
 def test_usage_then_remove(client: TestClient) -> None:
     client.post("/api/series", json={"symbol": "AAPL"})
-    client.put("/api/watchlists/Tech", json={"symbols": ["aapl", "USDCAD"]})
+    client.put(
+        "/api/worksheets/Tech",
+        json={"version": 1, "data": {}, "symbols": ["aapl", "USDCAD"]},
+    )
     client.put(
         "/api/portfolio/symbols/APPL", json={"quote_symbol": "AAPL", "price_currency": "USD"}
     )
     assert client.get("/api/series/EQ:AAPL/usage").json() == {
-        "watchlists": ["Tech"],
+        "worksheets": ["Tech"],
         "positions": ["APPL"],
     }
     assert client.delete("/api/series/AAPL").status_code == 404  # full id only
@@ -127,6 +130,11 @@ def test_quotes_give_last_change_and_volume(client: TestClient) -> None:
     assert quote["volume"] == 55_000_000
     assert (quote["date"], quote["prev_date"]) == ("2026-11-18", "2026-11-17")
     assert quote["sources"] == ["Yahoo Finance"] and quote["error"] is None
+    # The latest bar's range, and a 52-week range from bar highs and lows.
+    assert quote["high"] is not None and quote["low"] is not None
+    assert quote["high_52w"] >= quote["high"] and quote["low_52w"] <= quote["low"]
+    # Three days of history: nothing a month or a year back yet.
+    assert quote["change_1m_pct"] is None and quote["change_1y_pct"] is None
 
 
 def test_quotes_keep_order_and_report_unknown_without_fetching(
@@ -160,3 +168,4 @@ def test_percent_series_have_no_percent_change(client: TestClient) -> None:
     [quote] = client.get("/api/quotes", params={"ids": ["RATE:CA.POLICY"]}).json()
     assert quote["change"] == pytest.approx(-0.25)
     assert quote["change_pct"] is None
+    assert quote["change_ytd_pct"] is None

@@ -343,7 +343,7 @@
           "series"
         ],
         "summary": "Series Usage",
-        "description": "The watchlists and portfolio symbols that use a series.",
+        "description": "The worksheets and portfolio symbols that use a series.",
         "operationId": "series_usage_api_series__series_id__usage_get",
         "parameters": [
           {
@@ -1174,13 +1174,14 @@
         }
       }
     },
-    "/api/watchlists": {
+    "/api/worksheets": {
       "get": {
         "tags": [
           "workspace"
         ],
-        "summary": "List Watchlists",
-        "operationId": "list_watchlists_api_watchlists_get",
+        "summary": "List Worksheets",
+        "description": "Every worksheet, in tab order.",
+        "operationId": "list_worksheets_api_worksheets_get",
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -1188,10 +1189,10 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/WatchlistOut"
+                    "$ref": "#/components/schemas/WorksheetOut"
                   },
                   "type": "array",
-                  "title": "Response List Watchlists Api Watchlists Get"
+                  "title": "Response List Worksheets Api Worksheets Get"
                 }
               }
             }
@@ -1199,14 +1200,14 @@
         }
       }
     },
-    "/api/watchlists/{name}": {
+    "/api/worksheets/{name}": {
       "put": {
         "tags": [
           "workspace"
         ],
-        "summary": "Put Watchlist",
-        "description": "Create or replace a named watchlist.",
-        "operationId": "put_watchlist_api_watchlists__name__put",
+        "summary": "Put Worksheet",
+        "description": "Create or replace a worksheet. A new one goes after the others.",
+        "operationId": "put_worksheet_api_worksheets__name__put",
         "parameters": [
           {
             "name": "name",
@@ -1225,7 +1226,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/WatchlistIn"
+                "$ref": "#/components/schemas/WorksheetIn"
               }
             }
           }
@@ -1236,10 +1237,13 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WatchlistOut"
+                  "$ref": "#/components/schemas/WorksheetOut"
                 }
               }
             }
+          },
+          "413": {
+            "description": "Worksheet too large"
           },
           "422": {
             "description": "Validation Error",
@@ -1257,8 +1261,8 @@
         "tags": [
           "workspace"
         ],
-        "summary": "Delete Watchlist",
-        "operationId": "delete_watchlist_api_watchlists__name__delete",
+        "summary": "Delete Worksheet",
+        "operationId": "delete_worksheet_api_worksheets__name__delete",
         "parameters": [
           {
             "name": "name",
@@ -1277,7 +1281,95 @@
             "description": "Successful Response"
           },
           "404": {
-            "description": "No such list"
+            "description": "No such sheet"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/worksheets/{name}/rename": {
+      "post": {
+        "tags": [
+          "workspace"
+        ],
+        "summary": "Rename Worksheet",
+        "operationId": "rename_worksheet_api_worksheets__name__rename_post",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60,
+              "title": "Name"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorksheetRename"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such sheet"
+          },
+          "409": {
+            "description": "Name taken"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/worksheet-order": {
+      "put": {
+        "tags": [
+          "workspace"
+        ],
+        "summary": "Order Worksheets",
+        "description": "Set the tab order: these sheets first, in this order.",
+        "operationId": "order_worksheets_api_worksheet_order_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorksheetOrder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
           },
           "422": {
             "description": "Validation Error",
@@ -3846,6 +3938,94 @@
             ],
             "title": "Volume"
           },
+          "open": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Open"
+          },
+          "high": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High"
+          },
+          "low": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Low"
+          },
+          "high_52w": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High 52W"
+          },
+          "low_52w": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Low 52W"
+          },
+          "change_1m_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change 1M Pct"
+          },
+          "change_ytd_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Ytd Pct"
+          },
+          "change_1y_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change 1Y Pct"
+          },
           "date": {
             "anyOf": [
               {
@@ -4188,12 +4368,12 @@
       },
       "SeriesUsage": {
         "properties": {
-          "watchlists": {
+          "worksheets": {
             "items": {
               "type": "string"
             },
             "type": "array",
-            "title": "Watchlists"
+            "title": "Worksheets"
           },
           "positions": {
             "items": {
@@ -4205,7 +4385,7 @@
         },
         "type": "object",
         "required": [
-          "watchlists",
+          "worksheets",
           "positions"
         ],
         "title": "SeriesUsage",
@@ -4519,52 +4699,6 @@
         ],
         "title": "ValidationError"
       },
-      "WatchlistIn": {
-        "properties": {
-          "symbols": {
-            "items": {
-              "type": "string",
-              "maxLength": 40,
-              "minLength": 1
-            },
-            "type": "array",
-            "maxItems": 500,
-            "title": "Symbols"
-          }
-        },
-        "type": "object",
-        "required": [
-          "symbols"
-        ],
-        "title": "WatchlistIn"
-      },
-      "WatchlistOut": {
-        "properties": {
-          "name": {
-            "type": "string",
-            "title": "Name"
-          },
-          "symbols": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Symbols"
-          },
-          "updated_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Updated At"
-          }
-        },
-        "type": "object",
-        "required": [
-          "name",
-          "symbols",
-          "updated_at"
-        ],
-        "title": "WatchlistOut"
-      },
       "WeatherResponse": {
         "properties": {
           "current": {
@@ -4679,6 +4813,114 @@
           "errors"
         ],
         "title": "WeatherResponse"
+      },
+      "WorksheetIn": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Version"
+          },
+          "data": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Data"
+          },
+          "symbols": {
+            "items": {
+              "type": "string",
+              "maxLength": 40,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 500,
+            "title": "Symbols"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "data",
+          "symbols"
+        ],
+        "title": "WorksheetIn"
+      },
+      "WorksheetOrder": {
+        "properties": {
+          "names": {
+            "items": {
+              "type": "string",
+              "maxLength": 60,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 500,
+            "title": "Names"
+          }
+        },
+        "type": "object",
+        "required": [
+          "names"
+        ],
+        "title": "WorksheetOrder"
+      },
+      "WorksheetOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "position": {
+            "type": "integer",
+            "title": "Position"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "data": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Data"
+          },
+          "symbols": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Symbols"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "position",
+          "version",
+          "data",
+          "symbols",
+          "updated_at"
+        ],
+        "title": "WorksheetOut"
+      },
+      "WorksheetRename": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "WorksheetRename"
       },
       "Workspace": {
         "properties": {

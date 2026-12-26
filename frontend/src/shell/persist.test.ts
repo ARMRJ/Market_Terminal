@@ -5,7 +5,7 @@ const saved = {
   version: 1,
   activeId: 'tab-2',
   tabs: [
-    { id: 'tab-1', customTitle: null, panels: [{ id: 'p-1', mnemonic: 'MON', args: ['AAPL'] }] },
+    { id: 'tab-1', customTitle: null, panels: [{ id: 'p-1', mnemonic: 'GP', args: ['AAPL'] }] },
     {
       id: 'tab-2',
       customTitle: 'Macro',
@@ -42,6 +42,30 @@ describe('restoreTabs', () => {
       { id: 't', customTitle: null, panels: [{ id: 'p', mnemonic: 'G', args: ['AAPL'] }] },
     ])
     expect(tabs?.activeId).toBe('t') // missing active tab falls back to the first
+  })
+})
+
+describe('MON panels', () => {
+  const restore = (panel: object) =>
+    restoreTabs(1, { tabs: [{ id: 't', panels: [{ id: 'p', mnemonic: 'MON', ...panel }] }] })
+      ?.tabs[0]?.panels[0]
+
+  it('become W, on the sheet made from the list they showed', () => {
+    expect(restore({ args: ['AAPL'], state: { list: 'Tech', poll: '60000' } })).toEqual({
+      id: 'p',
+      mnemonic: 'W',
+      args: ['AAPL'],
+      state: { sheet: 'Tech', poll: '60000', adopt: true },
+    })
+  })
+
+  it('keep their symbols when they had no saved list', () => {
+    expect(restore({ args: ['AAPL'] })).toEqual({
+      id: 'p',
+      mnemonic: 'W',
+      args: ['AAPL'],
+      state: { adopt: true },
+    })
   })
 })
 

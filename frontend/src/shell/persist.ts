@@ -11,10 +11,25 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
 const isString = (v: unknown): v is string => typeof v === 'string'
 
+/**
+ * MON became W. The saved list a panel was showing is now the sheet of that name; `adopt`
+ * tells W to add the panel's own symbols to it, which MON kept apart from the saved list.
+ */
+function monToW(id: string, args: string[], state: PanelState | undefined): Panel {
+  const { list, ...rest } = state ?? {}
+  return {
+    id,
+    mnemonic: 'W',
+    args,
+    state: { ...rest, ...(isString(list) && list ? { sheet: list } : {}), adopt: true },
+  }
+}
+
 function restorePanel(raw: unknown): Panel | null {
   if (!isObject(raw) || !isString(raw.id) || !isString(raw.mnemonic)) return null
   const args = Array.isArray(raw.args) ? raw.args.filter(isString) : []
   const state = isObject(raw.state) ? (raw.state as PanelState) : undefined
+  if (raw.mnemonic === 'MON') return monToW(raw.id, args, state)
   return { id: raw.id, mnemonic: raw.mnemonic, args, ...(state ? { state } : {}) }
 }
 

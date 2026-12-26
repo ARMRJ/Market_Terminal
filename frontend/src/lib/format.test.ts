@@ -1,20 +1,4 @@
-import { addSymbols, decimalsFor, formatSigned, formatVolume, removeSymbol } from './watchlist'
-
-describe('addSymbols', () => {
-  it('appends upper-cased symbols from spaces or commas, skipping duplicates', () => {
-    expect(addSymbols(['AAPL'], 'msft, aapl  ry.to')).toEqual(['AAPL', 'MSFT', 'RY.TO'])
-  })
-
-  it('ignores blank input', () => {
-    expect(addSymbols(['AAPL'], '  ')).toEqual(['AAPL'])
-  })
-})
-
-describe('removeSymbol', () => {
-  it('removes only that symbol', () => {
-    expect(removeSymbol(['AAPL', 'MSFT'], 'AAPL')).toEqual(['MSFT'])
-  })
-})
+import { decimalsFor, formatSigned, formatVolume } from './format'
 
 describe('decimalsFor', () => {
   it('keeps FX precision', () => {

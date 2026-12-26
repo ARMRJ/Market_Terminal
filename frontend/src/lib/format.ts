@@ -1,18 +1,5 @@
-/** MON's list editing and number formatting. Pure, tested. */
-import { precisionOf } from '../g/lines'
-
-/** Symbols typed in the add box (space- or comma-separated), appended without duplicates. */
-export function addSymbols(list: readonly string[], input: string): string[] {
-  const out = [...list]
-  for (const raw of input.toUpperCase().split(/[\s,]+/)) {
-    if (raw && !out.includes(raw)) out.push(raw)
-  }
-  return out
-}
-
-export function removeSymbol(list: readonly string[], symbol: string): string[] {
-  return list.filter((s) => s !== symbol)
-}
+/** Number formatting shared by the screens. Pure, tested. */
+import { precisionOf } from '@/screens/g/lines'
 
 /**
  * Decimals to show for a quote: as published (1.4326 → 4, a 2.25 % rate → 2), capped by size

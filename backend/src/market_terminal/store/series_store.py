@@ -66,6 +66,21 @@ class SeriesStatus:
     last_run: IngestRun | None = None
 
 
+@dataclass(frozen=True)
+class PeriodStats:
+    """The latest bar's open/high/low (bar series only), the 52-week range, and the value
+    a month ago, at the end of last year and a year ago (each the last one on or before)."""
+
+    open: float | None = None
+    high: float | None = None
+    low: float | None = None
+    high_52w: float | None = None
+    low_52w: float | None = None
+    month_ago: float | None = None
+    year_end: float | None = None
+    year_ago: float | None = None
+
+
 #: Unique indexes on series_registry: name -> expression.
 UNIQUE_INDEXES = {
     "series_id_any_case": "upper(series_id)",
@@ -624,6 +639,39 @@ class SeriesStore(NewsQueries, WorkspaceQueries, PortfolioQueries):
                 [series_id, series_id, n],
             ).fetchall()
         return [(d, v, vol) for d, v, vol in rows]
+
+    def period_stats(self, series_id: str) -> PeriodStats:
+        """Range and reference values around the latest date, for W's live columns. Highs
+        and lows use bar highs/lows where there are bars, else the values themselves."""
+        with self._lock:
+            row = self._conn.execute(
+                """
+                WITH s AS (
+                    SELECT obs_date AS d, value AS v,
+                           NULL::DOUBLE AS o, NULL::DOUBLE AS h, NULL::DOUBLE AS l
+                    FROM observations WHERE series_id = ?
+                    UNION ALL
+                    SELECT bar_date, close, open, high, low FROM bars WHERE series_id = ?
+                ),
+                last AS (SELECT max(d) AS d FROM s)
+                SELECT
+                    (SELECT o FROM s, last WHERE s.d = last.d),
+                    (SELECT h FROM s, last WHERE s.d = last.d),
+                    (SELECT l FROM s, last WHERE s.d = last.d),
+                    (SELECT max(coalesce(h, v)) FROM s, last
+                        WHERE s.d > last.d - INTERVAL 1 YEAR),
+                    (SELECT min(coalesce(l, v)) FROM s, last
+                        WHERE s.d > last.d - INTERVAL 1 YEAR),
+                    (SELECT v FROM s, last WHERE s.d <= last.d - INTERVAL 1 MONTH
+                        ORDER BY s.d DESC LIMIT 1),
+                    (SELECT v FROM s, last WHERE s.d < date_trunc('year', last.d)
+                        ORDER BY s.d DESC LIMIT 1),
+                    (SELECT v FROM s, last WHERE s.d <= last.d - INTERVAL 1 YEAR
+                        ORDER BY s.d DESC LIMIT 1)
+                """,
+                [series_id, series_id],
+            ).fetchone()
+        return PeriodStats(*row) if row else PeriodStats()
 
     def sources(self, series_id: str) -> list[str]:
         with self._lock:
