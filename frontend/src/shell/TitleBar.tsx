@@ -55,7 +55,7 @@ function TabItem({ tab, active }: { tab: Tab; active: boolean }) {
           // biome-ignore lint/a11y/noAutofocus: renaming starts on purpose by double-click
           autoFocus
           defaultValue={label}
-          className="min-w-0 flex-1 rounded-sm bg-surface-3 px-1 text-fg outline-none"
+          className="field min-w-0 flex-1 px-1"
           onPointerDown={(e) => e.stopPropagation()}
           onKeyDown={(e) => {
             e.stopPropagation()
@@ -144,14 +144,7 @@ export function TitleBar() {
   }
 
   return (
-    <header className="flex h-9 shrink-0 items-stretch border-b border-border bg-bg">
-      {/* biome-ignore lint/a11y/noStaticElementInteractions: mouse shortcut; the maximize button covers keyboard use */}
-      <div
-        className={cn(DRAG_REGION, 'flex w-14 shrink-0 items-center justify-center')}
-        onDoubleClick={toggleMaximize}
-      >
-        <span className="num text-2xs font-semibold tracking-widest text-accent">MT</span>
-      </div>
+    <header className="flex h-9 shrink-0 items-stretch border-b border-border bg-bg pl-2">
       <div role="tablist" className="flex min-w-0 items-end gap-px">
         <DndContext
           sensors={sensors}

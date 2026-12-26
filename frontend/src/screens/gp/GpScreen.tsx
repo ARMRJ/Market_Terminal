@@ -143,7 +143,7 @@ function NoteInput({ onDone }: { onDone(text: string | null): void }) {
         onBlur={() => onDone(null)}
         placeholder="Note text, then click the chart"
         aria-label="Note text"
-        className="h-6 w-56 bg-transparent px-1 text-2xs text-fg outline-none placeholder:text-fg-subtle"
+        className="field h-6 w-56 px-1 text-2xs"
       />
     </form>
   )

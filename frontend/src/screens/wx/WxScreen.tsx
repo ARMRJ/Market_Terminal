@@ -37,8 +37,8 @@ function PlaceSearch({ value, onSearch }: { value: string; onSearch(text: string
         if (text.trim().length >= 2) onSearch(text)
       }}
     >
-      <label className="flex h-6 items-center gap-1 rounded-sm border border-border px-1.5 focus-within:border-accent">
-        <Search size={11} className="shrink-0 text-fg-subtle" />
+      <label className="field flex h-6 items-center gap-1 px-1.5">
+        <Search size={11} className="shrink-0 text-fg-muted" />
         <input
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -46,7 +46,7 @@ function PlaceSearch({ value, onSearch }: { value: string; onSearch(text: string
           placeholder="Montreal"
           aria-label="Find a place"
           title="A town, or a town and its region: London, Ontario"
-          className="h-full w-44 bg-transparent text-2xs uppercase text-fg outline-none placeholder:normal-case placeholder:text-fg-subtle"
+          className="h-full w-44 bg-transparent text-2xs uppercase text-fg outline-none placeholder:normal-case"
         />
       </label>
     </form>

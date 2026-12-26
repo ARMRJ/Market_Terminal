@@ -1,17 +1,10 @@
 import { X } from 'lucide-react'
 import { getScreen } from '@/screens/registry'
+import { InlineCommandBar } from './CommandBar'
 import { SymbolEditor } from './SymbolEditor'
 import { type Panel, type PanelState, useTabs } from './tabsStore'
 
 const NO_STATE: PanelState = {}
-
-function Kbd({ children }: { children: string }) {
-  return (
-    <kbd className="num rounded-sm border border-border-strong bg-surface-2 px-1.5 py-0.5 text-2xs text-fg-muted">
-      {children}
-    </kbd>
-  )
-}
 
 function PanelFrame({ panel }: { panel: Panel }) {
   const closePanel = useTabs((s) => s.closePanel)
@@ -59,19 +52,10 @@ export function Workspace() {
 
   if (!tab || tab.panels.length === 0) {
     return (
-      <main className="grid flex-1 place-items-center bg-surface">
-        <div className="flex flex-col items-center gap-3 text-fg-subtle">
-          <p>
-            Start typing a function, or press <Kbd>Ctrl K</Kbd>
-          </p>
-          <p className="flex gap-4 text-2xs">
-            <span>
-              <Kbd>MON</Kbd> market monitor
-            </span>
-            <span>
-              <Kbd>AAPL G</Kbd> graph
-            </span>
-          </p>
+      <main className="flex min-h-0 flex-1 justify-center overflow-auto bg-surface px-4 pt-[12vh]">
+        <div>
+          {/* Keyed by tab, so each new tab starts with an empty, focused field. */}
+          <InlineCommandBar key={tab?.id} />
         </div>
       </main>
     )

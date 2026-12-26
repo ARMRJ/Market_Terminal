@@ -70,12 +70,12 @@ export function SymbolEditor({
         type="button"
         onClick={start}
         title={`${args.length > 3 ? `${args.join(' ')}\n\n` : ''}Change securities (click, type, Enter)`}
-        className="group flex min-w-0 items-center gap-1 rounded-sm px-1 hover:bg-surface-3"
+        className="field flex h-5 min-w-0 cursor-text items-center gap-1 px-1.5"
       >
-        <span className={cn('num truncate text-2xs', args.length ? 'text-fg' : 'text-fg-subtle')}>
+        <span className={cn('num truncate text-2xs', args.length ? 'text-fg' : 'text-fg-muted')}>
           {args.length ? shortArgs(args) : 'Add security'}
         </span>
-        <Pencil size={10} className="shrink-0 text-fg-subtle opacity-0 group-hover:opacity-100" />
+        <Pencil size={10} className="shrink-0 text-fg-muted" />
       </button>
     )
   }
@@ -95,7 +95,7 @@ export function SymbolEditor({
         onFocus={(e) => e.target.setSelectionRange(e.target.value.length, e.target.value.length)}
         aria-label="Securities"
         placeholder="AAPL MSFT, USDCAD, A/B …"
-        className="num h-5 w-72 rounded-sm border border-accent bg-surface-2 px-1.5 text-2xs uppercase text-fg outline-none placeholder:normal-case placeholder:text-fg-subtle"
+        className="field num h-5 w-72 px-1.5 text-2xs uppercase placeholder:normal-case"
       />
       <div className="absolute left-0 top-6 z-50 w-96 overflow-hidden rounded-sm border border-border-strong bg-surface shadow-xl shadow-black/40">
         {suggestions.map((s, i) => (

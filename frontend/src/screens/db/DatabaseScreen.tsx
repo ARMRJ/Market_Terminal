@@ -184,7 +184,7 @@ function DateBox({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => e.stopPropagation()}
-        className="num h-6 rounded-sm border border-border bg-surface-2 px-1 text-2xs text-fg outline-none [color-scheme:dark] focus:border-accent"
+        className="field num h-6 px-1 text-2xs [color-scheme:dark]"
       />
     </label>
   )
@@ -258,7 +258,7 @@ function DatabaseScreen(props: ScreenProps) {
           onKeyDown={(e) => e.stopPropagation()}
           placeholder="Filter, e.g. yahoo etf"
           aria-label="Filter series"
-          className="h-6 w-52 rounded-sm border border-border bg-surface-2 px-2 text-2xs text-fg outline-none placeholder:text-fg-subtle focus:border-accent"
+          className="field h-6 w-52 px-2 text-2xs"
         />
         <label className="flex items-center gap-1.5 text-2xs text-fg-muted">
           <input

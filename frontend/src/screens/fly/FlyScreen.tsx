@@ -135,10 +135,10 @@ function FlightSearch({ onSearch }: { onSearch(query: string): Promise<string | 
           {message}
         </span>
       )}
-      <label className="flex h-6 items-center gap-1 rounded-sm border border-border px-1.5 focus-within:border-accent">
+      <label className="field flex h-6 items-center gap-1 px-1.5">
         <Search
           size={11}
-          className={cn('shrink-0 text-fg-subtle', busy && 'animate-pulse text-accent')}
+          className={cn('shrink-0 text-fg-muted', busy && 'animate-pulse text-accent')}
         />
         <input
           value={text}
@@ -156,7 +156,7 @@ function FlightSearch({ onSearch }: { onSearch(query: string): Promise<string | 
           placeholder="Flight AC871"
           aria-label="Find a flight by number, callsign or ICAO24 address"
           title="Flight number (AC871), callsign (ACA871) or ICAO24 address. Not in view: one worldwide lookup, 4 credits."
-          className="num h-full w-28 bg-transparent text-2xs uppercase text-fg outline-none placeholder:normal-case placeholder:text-fg-subtle"
+          className="num h-full w-28 bg-transparent text-2xs uppercase text-fg outline-none placeholder:normal-case"
         />
       </label>
     </form>

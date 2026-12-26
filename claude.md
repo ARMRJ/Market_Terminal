@@ -38,7 +38,7 @@ docs/adr/                      architecture decision records
 ```
 
 ## Visual direction: institutional, modern, sleek
-References: Koyfin, current TradingView, Linear. Dark neutral greys (not pure black), 1px borders, no heavy shadows. Inter for UI, JetBrains Mono with tabular figures (`.num` class) for every number. One accent (blue), muted green/red for up/down. Dense, small type, strict alignment. Subtle motion only. All colours and fonts are tokens in `frontend/src/index.css` (`@theme`); never hard-code colours in components. AG Grid and chart themes must read the same tokens.
+References: Koyfin, current TradingView, Linear. Dark neutral greys (not pure black), 1px borders, no heavy shadows. Inter for UI, JetBrains Mono with tabular figures (`.num` class) for every number. One accent (bright red; brighter than the muted red of `down`), muted green/red for up/down. Dense, small type, strict alignment. Subtle motion only. All colours and fonts are tokens in `frontend/src/index.css` (`@theme`); never hard-code colours in components. AG Grid and chart themes must read the same tokens.
 
 ## Goals
 - Web front end, Bloomberg-style (dense panels, keyboard-driven command bar), run as a desktop app through pywebview.
@@ -50,7 +50,7 @@ References: Koyfin, current TradingView, Linear. Dark neutral greys (not pure bl
 
 ## Screens (opened from the command bar by typing the mnemonic)
 Each screen opens inside the current tab as a panel; a tab can hold several panels.
-- Command syntax (decided): Bloomberg order, arguments then function: `AAPL MSFT G`. Function first (`G AAPL`) also works. Typing any letter outside an input opens the command bar (top left, below the tabs); Ctrl+K too.
+- Command syntax (decided): Bloomberg order, arguments then function: `AAPL MSFT G`. Function first (`G AAPL`) also works. Typing any letter outside an input opens the command bar (top left, below the tabs); Ctrl+K too. An empty tab shows the command bar in the page, focused; typing and Ctrl+K go there. Every text entry box uses the `field` class (`index.css`).
 - Screen registry: each screen calls `registerScreen({ mnemonic, title, description, component })` and is imported in `frontend/src/screens/index.ts`. The command bar and workspace only read the registry; a new screen touches nothing else.
 - Shortcuts (mapping in `frontend/src/shell/shortcuts.ts`): two sets for tabs.
   - Ctrl, Chrome-style, desktop window only (browsers reserve these and never pass them to a page): Ctrl+T new, Ctrl+W close, Ctrl+Tab / Ctrl+Shift+Tab or Ctrl+PgDn/PgUp switch, Ctrl+1..8 jump, Ctrl+9 last. Ctrl+K command bar.

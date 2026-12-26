@@ -95,7 +95,7 @@ function SearchBox({ value, onSearch }: { value: string; onSearch(query: string)
         }}
         placeholder="Search headlines, e.g. fed rates"
         aria-label="Search headlines"
-        className="h-6 w-56 rounded-sm border border-border bg-surface-2 px-2 text-2xs text-fg outline-none placeholder:text-fg-subtle focus:border-accent"
+        className="field h-6 w-56 px-2 text-2xs"
       />
     </form>
   )

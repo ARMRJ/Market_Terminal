@@ -332,8 +332,7 @@ function AccountLabel({ p }: { p: Portfolio }) {
         <Pencil size={10} className="text-fg-subtle" />
       </button>
     )
-  const input =
-    'h-6 rounded-sm border border-border bg-surface-2 px-2 text-2xs text-fg outline-none focus:border-accent'
+  const input = 'field h-6 px-2 text-2xs'
   return (
     <form
       className="flex items-center gap-1"

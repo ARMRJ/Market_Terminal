@@ -28,7 +28,7 @@ export function readChartTheme(): ChartTheme {
     background: token('--color-surface', '#13171d'),
     text: token('--color-fg-muted', '#8b94a3'),
     subtle: token('--color-fg-subtle', '#5d6573'),
-    accent: token('--color-accent', '#4c8dff'),
+    accent: token('--color-accent', '#ff3347'),
     grid: token('--color-border', '#262c36'),
     border: token('--color-border', '#262c36'),
     crosshair: token('--color-border-strong', '#343b47'),
