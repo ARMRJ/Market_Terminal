@@ -3,12 +3,14 @@ pricing settings. Mixed into SeriesStore to share its single DuckDB connection a
 
 from __future__ import annotations
 
+import json
 import threading
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 
 import duckdb
 
+from market_terminal.portfolio.benchmark import Benchmark, Component
 from market_terminal.portfolio.models import Holding, Transaction
 
 
@@ -260,6 +262,57 @@ class PortfolioQueries:
                 [symbol, quote_symbol, price_currency],
             )
         return SymbolSetting(symbol, quote_symbol, price_currency, True)
+
+    # -- benchmarks -------------------------------------------------------------------
+
+    def benchmarks(self) -> list[Benchmark]:
+        """The version in use of each benchmark, by name (whatever its capitals)."""
+        with self._lock:
+            rows = self._conn.execute(
+                """
+                SELECT name, components, rebalance, saved_at FROM benchmarks
+                QUALIFY row_number() OVER (PARTITION BY lower(name) ORDER BY saved_at DESC) = 1
+                ORDER BY lower(name)
+                """
+            ).fetchall()
+        return [
+            Benchmark(
+                name,
+                tuple(Component(c["symbol"], c["weight"]) for c in json.loads(components)),
+                rebalance,
+                saved_at.replace(tzinfo=UTC),
+            )
+            for name, components, rebalance, saved_at in rows
+        ]
+
+    def save_benchmark(self, b: Benchmark) -> None:
+        """Add a version, unless it is the same mix as the one in use."""
+        now = next((x for x in self.benchmarks() if x.name.lower() == b.name.lower()), None)
+        if now and now.name != b.name:
+            with self._lock:
+                self._conn.execute(
+                    "UPDATE benchmarks SET name = ? WHERE name = ?", [b.name, now.name]
+                )
+        if now and (now.components, now.rebalance) == (b.components, b.rebalance):
+            return
+        components = json.dumps([{"symbol": c.symbol, "weight": c.weight} for c in b.components])
+        with self._lock:
+            self._conn.execute(
+                "INSERT INTO benchmarks VALUES (?, ?, ?, ?)",
+                [
+                    b.name,
+                    b.saved_at.astimezone(UTC).replace(tzinfo=None),
+                    b.rebalance,
+                    components,
+                ],
+            )
+
+    def delete_benchmark(self, name: str) -> bool:
+        with self._lock:
+            rows = self._conn.execute(
+                "DELETE FROM benchmarks WHERE lower(name) = lower(?) RETURNING name", [name]
+            ).fetchall()
+        return bool(rows)
 
     def _count_rows(self, table: str) -> int:
         row = self._conn.execute(f"SELECT count(*) FROM {table}").fetchone()

@@ -61,7 +61,11 @@ function structureOf(plot: Plot): string {
     .join('|')
 }
 
-export function createTimeSeriesChart(container: HTMLElement): TimeSeriesChart {
+/** `wheel`: false leaves the mouse wheel to the page the chart is in. */
+export function createTimeSeriesChart(
+  container: HTMLElement,
+  { wheel = true }: { wheel?: boolean } = {},
+): TimeSeriesChart {
   const theme = readChartTheme()
 
   const build = (): IChartApi =>
@@ -86,6 +90,8 @@ export function createTimeSeriesChart(container: HTMLElement): TimeSeriesChart {
       },
       rightPriceScale: { borderColor: theme.border },
       timeScale: { borderColor: theme.border, rightOffset: 4 },
+      handleScale: { mouseWheel: wheel },
+      handleScroll: { mouseWheel: wheel },
     })
 
   let chart = build()

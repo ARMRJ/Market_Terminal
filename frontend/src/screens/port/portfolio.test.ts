@@ -7,6 +7,7 @@ import {
   kindLabel,
   type Portfolio,
   type Position,
+  pageOf,
   symbolsToWatch,
 } from './portfolio'
 
@@ -47,6 +48,23 @@ describe('formatting', () => {
     expect(formatPct(-0.5)).toBe('-0.50%')
     expect(formatQty(1000)).toBe('1,000')
     expect(formatQty(1.23456)).toBe('1.2346')
+  })
+})
+
+describe('pageOf', () => {
+  it('takes the page named in the command, whole or by its first letters', () => {
+    expect(pageOf(['PERFORMANCE'], 'transactions')).toEqual({ view: 'performance' })
+    expect(pageOf(['PERF'], 'positions')).toEqual({ view: 'performance' })
+    expect(pageOf(['POS'], 'performance')).toEqual({ view: 'positions' })
+  })
+  it('falls back to the saved page, then to positions', () => {
+    expect(pageOf([], 'performance')).toEqual({ view: 'performance' })
+    expect(pageOf(['P'], 'transactions')).toEqual({ view: 'transactions' })
+    expect(pageOf(['XYZ'], 'gone')).toEqual({ view: 'positions' })
+  })
+  it('opens the old Closed page as a filter on positions', () => {
+    expect(pageOf([], 'closed')).toEqual({ view: 'positions', shown: 'closed' })
+    expect(pageOf(['CLOSED'], 'performance')).toEqual({ view: 'positions', shown: 'closed' })
   })
 })
 

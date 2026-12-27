@@ -1,8 +1,8 @@
 import { AlertTriangle, RefreshCw } from 'lucide-react'
-import { type ReactNode, useEffect, useMemo, useRef } from 'react'
+import { type ReactNode, useMemo } from 'react'
 import type { SeriesData } from '@/api/client'
+import { ChartHost } from '@/charts/ChartHost'
 import { readChartTheme } from '@/charts/theme'
-import { createTimeSeriesChart, type Plot, type TimeSeriesChart } from '@/charts/timeSeriesChart'
 import { Segmented } from '@/components/ui/segmented'
 import { cn } from '@/lib/utils'
 import { usePanelValue } from '../panelState'
@@ -158,26 +158,6 @@ function SeriesLegend({
 }
 
 // -- chart -----------------------------------------------------------------------------
-
-function ChartHost({ plot, fitKey }: { plot: Plot; fitKey: string }) {
-  const container = useRef<HTMLDivElement>(null)
-  const chart = useRef<TimeSeriesChart | null>(null)
-
-  useEffect(() => {
-    if (!container.current) return
-    chart.current = createTimeSeriesChart(container.current)
-    return () => {
-      chart.current?.destroy()
-      chart.current = null
-    }
-  }, [])
-
-  useEffect(() => {
-    chart.current?.setPlot(plot, fitKey)
-  }, [plot, fitKey])
-
-  return <div ref={container} className="absolute inset-0" />
-}
 
 function Message({ children, tone = 'muted' }: { children: ReactNode; tone?: 'muted' | 'error' }) {
   return (

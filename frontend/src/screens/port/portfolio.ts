@@ -6,6 +6,28 @@ export type ClosedPosition = components['schemas']['ClosedPosition']
 export type Transaction = components['schemas']['TransactionOut']
 export type ImportResult = components['schemas']['ImportOut']
 
+export type View = 'positions' | 'performance' | 'transactions'
+export type Shown = 'held' | 'closed'
+
+export const VIEWS: { value: View; label: string }[] = [
+  { value: 'positions', label: 'Positions' },
+  { value: 'performance', label: 'Performance' },
+  { value: 'transactions', label: 'Transactions' },
+]
+
+/**
+ * The page to show: the one named in the command (`PORT PERFORMANCE`, or its first letters
+ * from three up), else the one saved with the panel. "Closed" used to be a page of its own
+ * and is now a filter on Positions.
+ */
+export function pageOf(args: readonly string[], saved: string): { view: View; shown?: Shown } {
+  const typed = args[0]?.toLowerCase() ?? ''
+  const named = typed.length >= 3 ? VIEWS.find((v) => v.value.startsWith(typed)) : undefined
+  if (named) return { view: named.value }
+  if (typed === 'closed' || saved === 'closed') return { view: 'positions', shown: 'closed' }
+  return { view: VIEWS.find((v) => v.value === saved)?.value ?? 'positions' }
+}
+
 /** Money with thousands separators and cents: 12,345.67. Signed adds a + for gains. */
 export function formatMoney(value: number | null | undefined, signed = false): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return '—'

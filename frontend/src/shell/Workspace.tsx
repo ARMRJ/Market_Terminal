@@ -18,7 +18,9 @@ function PanelFrame({ panel }: { panel: Panel }) {
     <section className="flex min-h-0 min-w-0 flex-col bg-surface">
       <header className="flex h-7 shrink-0 items-center gap-2 border-b border-border px-2">
         <span className="num text-2xs font-semibold text-accent">{panel.mnemonic}</span>
-        <SymbolEditor args={panel.args} onChange={(args) => setPanelArgs(panel.id, args)} />
+        {screen?.securities !== false && (
+          <SymbolEditor args={panel.args} onChange={(args) => setPanelArgs(panel.id, args)} />
+        )}
         <span className="truncate text-2xs text-fg-subtle">{screen?.title}</span>
         <button
           type="button"

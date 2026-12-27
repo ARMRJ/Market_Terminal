@@ -10,7 +10,8 @@ Two files, told apart by their header row:
 Quirks handled here so nothing downstream sees them:
 
 - Sells have negative quantities; cash-only rows have a blank symbol.
-- "Stock dividend" with quantity 0 is really a cash distribution.
+- "Stock dividend" with quantity 0 is really a cash distribution. With units, it may also be
+  the record of a split (see splits.py).
 - A dividend reinvestment is "Buy" with price 0; its price is only in the description
   ("REINV @C$ 49.84").
 - "Fee" rows are charges when negative and rebates when positive.
@@ -60,6 +61,8 @@ _LONG_DIGITS = re.compile(r"\d{6,}")
 _SPACES = re.compile(r"\s+")
 _REINVEST_PRICE = re.compile(r"REINV\s*@\s*[A-Z]{0,2}\$\s*([\d,]+(?:\.\d+)?)", re.IGNORECASE)
 
+_RECORD_UNITS = re.compile(r"\bON ([\d,]+(?:\.\d+)?) SHS REC (\d{2}/\d{2}/\d{2})\b", re.IGNORECASE)
+
 
 class ExportFormatError(ValueError):
     """The file is not one of the formats this parser reads."""
@@ -83,6 +86,18 @@ def clean_description(text: str) -> str:
     """Collapse padding and mask long digit runs (account, bank, confirmation numbers)."""
     text = _LONG_DIGITS.sub(lambda m: "*" * 4 + m.group()[-4:], text)
     return _SPACES.sub(" ", text).strip()
+
+
+def record_units(description: str) -> tuple[float, date] | None:
+    """Units held on a distribution's record date, which the broker writes in the row:
+    "DIST ON 30 SHS REC 11/25/26 PAY 11/30/26"."""
+    m = _RECORD_UNITS.search(description)
+    if not m:
+        return None
+    try:
+        return float(m[1].replace(",", "")), datetime.strptime(m[2], "%m/%d/%y").date()
+    except ValueError:
+        return None
 
 
 def _num(value: str) -> float | None:
@@ -111,7 +126,7 @@ def _kind(activity: str, quantity: float, description: str) -> TxnKind:
     if a == "sell":
         return "sell"
     if a in {"stock dividend", "dividend", "distribution", "cash dividend"}:
-        return "stock_dividend" if quantity > 0 else "distribution"
+        return "stock_dividend" if quantity else "distribution"
     if a == "fee":
         return "fee"
     if a in {"gst", "hst", "qst", "pst", "tax", "withholding tax"}:

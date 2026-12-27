@@ -86,7 +86,8 @@ class Ledger:
     history_end: date | None = None
 
 
-def _ordered(txns: Iterable[Transaction]) -> list[Transaction]:
+def in_order(txns: Iterable[Transaction]) -> list[Transaction]:
+    """By trade date. The store returns same-day rows in no useful order."""
     return sorted(txns, key=lambda t: (t.trade_date, _DAY_ORDER.get(t.kind, 0)))
 
 
@@ -98,7 +99,7 @@ def replay(
         s: SymbolBook(s, b.quantity, b.book_value, b.realized, b.income, b.short, b.last_trade)
         for s, b in (start or {}).items()
     }
-    for t in _ordered(txns):
+    for t in in_order(txns):
         if not t.symbol:
             continue
         book = books.setdefault(t.symbol, SymbolBook(t.symbol))
@@ -108,6 +109,9 @@ def replay(
             book.last_trade = t.trade_date
         elif t.kind == "stock_dividend":
             book.quantity += t.quantity  # free units: book value unchanged
+            if t.quantity < 0 and book.quantity < EPS:  # the last fraction, settled in cash
+                book.realized -= book.book_value
+                book.quantity = book.book_value = 0.0
         elif t.kind == "sell":
             units = -t.quantity
             if units <= EPS:

@@ -22,5 +22,5 @@ The user's broker (an RRSP account, CAD) exports two CSV files: holdings (one ro
 ## Consequences
 - Income, fees and realized P&L cover only the imported history; the UI says so. Importing an older transaction export closes gaps (the check is re-run each time).
 - Cash balance is not shown: the holdings export doesn't include it and the history is incomplete.
-- Corporate actions (splits, ticker changes) on imported trades are still open (see claude.md open questions).
+- Splits on imported trades are handled since ADR 0010. Ticker changes are still open (see claude.md open questions).
 - Adding a broker means a new parser module producing the same models; the store and ledger don't change.

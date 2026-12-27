@@ -652,6 +652,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/portfolio/performance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Performance
+         * @description Returns for one account (the first if none is given) against a saved benchmark.
+         */
+        get: operations["get_performance_api_portfolio_performance_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/benchmarks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Benchmarks */
+        get: operations["list_benchmarks_api_portfolio_benchmarks_get"];
+        /**
+         * Save Benchmark
+         * @description Create a benchmark, or save a new version of it. Earlier versions are kept.
+         */
+        put: operations["save_benchmark_api_portfolio_benchmarks_put"];
+        post?: never;
+        /** Delete Benchmark */
+        delete: operations["delete_benchmark_api_portfolio_benchmarks_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -749,10 +791,43 @@ export interface components {
             /** Volume */
             volume: number | null;
         };
+        /** BenchmarkIn */
+        BenchmarkIn: {
+            /** Name */
+            name: string;
+            /**
+             * Rebalance
+             * @enum {string}
+             */
+            rebalance: "monthly" | "quarterly" | "yearly";
+            /** Components */
+            components: components["schemas"]["ComponentModel"][];
+        };
+        /** BenchmarkOut */
+        BenchmarkOut: {
+            /** Name */
+            name: string;
+            /**
+             * Rebalance
+             * @enum {string}
+             */
+            rebalance: "monthly" | "quarterly" | "yearly";
+            /** Components */
+            components: components["schemas"]["ComponentModel"][];
+            /**
+             * Saved At
+             * Format: date-time
+             */
+            saved_at: string;
+        };
         /** ClosedPosition */
         ClosedPosition: {
             /** Symbol */
             symbol: string;
+            /** Quote Symbol */
+            quote_symbol: string;
+            /** Price Currency */
+            price_currency: string;
             /** Realized */
             realized: number;
             /** Income */
@@ -761,6 +836,28 @@ export interface components {
             last_trade: string | null;
             /** Incomplete */
             incomplete: boolean;
+        };
+        /** ComponentModel */
+        ComponentModel: {
+            /** Symbol */
+            symbol: string;
+            /** Weight */
+            weight: number;
+        };
+        /** ContributionOut */
+        ContributionOut: {
+            /** Symbol */
+            symbol: string | null;
+            /** Contribution */
+            contribution: number;
+            /** Price */
+            price: number;
+            /** Currency */
+            currency: number;
+            /** Income */
+            income: number;
+            /** Gain */
+            gain: number;
         };
         /** CurrentWeather */
         CurrentWeather: {
@@ -1071,6 +1168,27 @@ export interface components {
             /** Gate */
             gate: string | null;
         };
+        /** LevelOut */
+        LevelOut: {
+            /**
+             * Time
+             * Format: date
+             */
+            time: string;
+            /** Value */
+            value: number;
+        };
+        /** MonthOut */
+        MonthOut: {
+            /** Month */
+            month: number;
+            /** Portfolio */
+            portfolio: number;
+            /** Benchmark */
+            benchmark: number | null;
+            /** Partial */
+            partial: boolean;
+        };
         /** NewsItemOut */
         NewsItemOut: {
             /** Id */
@@ -1097,6 +1215,78 @@ export interface components {
             items: components["schemas"]["NewsItemOut"][];
             /** Feeds */
             feeds: components["schemas"]["FeedOut"][];
+        };
+        /** Performance */
+        Performance: {
+            /** Currency */
+            currency: string;
+            benchmark: components["schemas"]["BenchmarkOut"] | null;
+            /** Blocked */
+            blocked: string[];
+            /** Notes */
+            notes: string[];
+            /** Checks Passed */
+            checks_passed: number;
+            /** Checks */
+            checks: number;
+            /** End */
+            end: string | null;
+            /** End Reason */
+            end_reason: string | null;
+            /** Periods */
+            periods: components["schemas"]["PeriodOut"][];
+            /** Portfolio Growth */
+            portfolio_growth: components["schemas"]["LevelOut"][];
+            /** Benchmark Growth */
+            benchmark_growth: components["schemas"]["LevelOut"][];
+            /** Years */
+            years: components["schemas"]["YearOut"][];
+            /** Symbols */
+            symbols: string[];
+            /** Holding Symbols */
+            holding_symbols: string[];
+        };
+        /** PeriodOut */
+        PeriodOut: {
+            /**
+             * Period
+             * @enum {string}
+             */
+            period: "1M" | "3M" | "YTD" | "1Y" | "3Y" | "START";
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
+            /** Annualized */
+            annualized: boolean;
+            /** Portfolio */
+            portfolio: number;
+            /** Benchmark */
+            benchmark: number | null;
+            /** Money Weighted */
+            money_weighted: number | null;
+            /** Benchmark Money Weighted */
+            benchmark_money_weighted: number | null;
+            /** Start Value */
+            start_value: number;
+            /** Net Deposits */
+            net_deposits: number;
+            /** End Value */
+            end_value: number;
+            /** Benchmark End Value */
+            benchmark_end_value: number | null;
+            /** Drawdown */
+            drawdown: number;
+            /** Benchmark Drawdown */
+            benchmark_drawdown: number | null;
+            /** Contributions */
+            contributions: components["schemas"]["ContributionOut"][];
         };
         /** PlaceInfo */
         PlaceInfo: {
@@ -1156,6 +1346,8 @@ export interface components {
             totals: components["schemas"]["Totals"];
             /** Unpriced */
             unpriced: string[];
+            /** Unrecognised */
+            unrecognised: number;
         };
         /** Position */
         Position: {
@@ -1527,6 +1719,17 @@ export interface components {
             data: {
                 [key: string]: unknown;
             };
+        };
+        /** YearOut */
+        YearOut: {
+            /** Year */
+            year: number;
+            /** Portfolio */
+            portfolio: number;
+            /** Benchmark */
+            benchmark: number | null;
+            /** Months */
+            months: components["schemas"]["MonthOut"][];
         };
     };
     responses: never;
@@ -2685,6 +2888,132 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SymbolOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_performance_api_portfolio_performance_get: {
+        parameters: {
+            query?: {
+                account?: string | null;
+                benchmark?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Performance"];
+                };
+            };
+            /** @description No such account */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_benchmarks_api_portfolio_benchmarks_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BenchmarkOut"][];
+                };
+            };
+        };
+    };
+    save_benchmark_api_portfolio_benchmarks_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BenchmarkIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BenchmarkOut"];
+                };
+            };
+            /** @description The mix can't be used */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_benchmark_api_portfolio_benchmarks_delete: {
+        parameters: {
+            query: {
+                name: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such one */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

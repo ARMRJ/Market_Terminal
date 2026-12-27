@@ -11,7 +11,8 @@ from pathlib import Path
 
 from market_terminal.portfolio.csv_export import ExportFormatError, parse_export
 from market_terminal.portfolio.ledger import EPS, Gap, Ledger, SymbolBook, build_ledger
-from market_terminal.portfolio.models import Holding, ParsedExport
+from market_terminal.portfolio.models import Holding, ParsedExport, Transaction
+from market_terminal.portfolio.splits import Splits, on_todays_basis
 from market_terminal.store import AmbiguousSymbolError, SeriesStore
 from market_terminal.store.portfolio_store import ImportFile
 
@@ -181,6 +182,8 @@ class Valuation:
     day_change: float
     #: Positions without any price; market totals leave them out.
     unpriced: list[str]
+    #: Rows of a kind we don't know, which positions leave out.
+    unrecognised: int
 
 
 def _latest(store: SeriesStore, query: str, n: int = 2) -> tuple[list[tuple[date, float]], str]:
@@ -193,24 +196,56 @@ def _latest(store: SeriesStore, query: str, n: int = 2) -> tuple[list[tuple[date
     return [(d, v) for d, v, _ in store.latest(series.series_id, n)], series.currency
 
 
-def _fx(store: SeriesStore, from_ccy: str, to_ccy: str) -> float | None:
+#: Recent rates to look through for the one in force on a price's date.
+_RECENT_RATES = 15
+
+
+def _fx(store: SeriesStore, from_ccy: str, to_ccy: str, on: date | None = None) -> float | None:
+    """The latest rate, or the last one on or before `on`."""
     if from_ccy == to_ccy:
         return 1.0
-    rows, _ = _latest(store, f"FX:{from_ccy}{to_ccy}", 1)
-    if rows:
-        return rows[0][1]
-    rows, _ = _latest(store, f"FX:{to_ccy}{from_ccy}", 1)
-    return 1 / rows[0][1] if rows and rows[0][1] else None
+    n = 1 if on is None else _RECENT_RATES
+    for query, inverse in ((f"FX:{from_ccy}{to_ccy}", False), (f"FX:{to_ccy}{from_ccy}", True)):
+        rows, _ = _latest(store, query, n)
+        if rows:
+            rate = next((v for d, v in rows if on is None or d <= on), None)
+            return 1 / rate if inverse and rate else rate
+    return None
+
+
+def splits_for(store: SeriesStore, txns: list[Transaction], holdings: list[Holding]) -> Splits:
+    """Stored splits of everything ever held, by the broker's symbol."""
+    settings = store.symbol_settings()
+    out: Splits = {}
+    for symbol in {t.symbol for t in txns if t.symbol} | {h.symbol for h in holdings}:
+        setting = settings.get(symbol)
+        if setting is None:
+            continue
+        try:
+            series = store.resolve(setting.quote_symbol)
+        except AmbiguousSymbolError:
+            continue
+        actions = store.actions(series.series_id) if series else []
+        found = [a for a in actions if a.kind == "split"]
+        if found:
+            out[symbol] = found
+    return out
+
+
+def load_ledger(store: SeriesStore, account: str) -> tuple[Ledger, list[Transaction]]:
+    """The account's ledger and its transactions, both on today's split basis."""
+    snapshot = store.latest_holdings(account)
+    raw = store.transactions(account)
+    if snapshot is None:
+        txns, _ = on_todays_basis(raw, splits_for(store, raw, []))
+        return build_ledger(account, txns), txns
+    as_of, rows = snapshot
+    txns, holdings = on_todays_basis(raw, splits_for(store, raw, rows), as_of, rows)
+    return build_ledger(account, txns, as_of, holdings), txns
 
 
 def value_account(store: SeriesStore, account: str) -> Valuation:
-    snapshot = store.latest_holdings(account)
-    ledger = build_ledger(
-        account,
-        store.transactions(account),
-        snapshot[0] if snapshot else None,
-        snapshot[1] if snapshot else None,
-    )
+    ledger, txns = load_ledger(store, account)
     accounts = {a.account: a for a in store.accounts()}
     currency = accounts[account].currency if account in accounts else "CAD"
     settings = store.symbol_settings()
@@ -230,6 +265,7 @@ def value_account(store: SeriesStore, account: str) -> Valuation:
         unrealized=sum(p.unrealized or 0 for p in priced),
         day_change=sum(p.day_change or 0 for p in priced),
         unpriced=[p.symbol for p in positions if p.market_value is None],
+        unrecognised=sum(t.kind == "other" for t in txns),
     )
 
 
@@ -247,7 +283,7 @@ def _value(
     quote_symbol = setting.quote_symbol if setting else guess_quote_symbol(book.symbol, currency)
 
     rows, series_ccy = _latest(store, quote_symbol)
-    price = prev = fx = None
+    price = prev = fx = prev_fx = None
     price_date: date | None = None
     source: str | None = None
     if rows and (ledger.snapshot_date is None or rows[0][0] >= ledger.snapshot_date or not held):
@@ -256,6 +292,8 @@ def _value(
         source = "quote"
         price_currency = series_ccy or price_currency
         fx = _fx(store, price_currency, currency)
+        if len(rows) > 1:  # the day's change includes the currency's
+            prev_fx = _fx(store, price_currency, currency, rows[1][0]) or fx
     elif held and held.market_price is not None:
         price, price_date, source = held.market_price, ledger.snapshot_date, "snapshot"
         fx = _fx(store, price_currency, currency)
@@ -264,11 +302,10 @@ def _value(
 
     market = price * book.quantity * fx if price is not None and fx is not None else None
     unrealized = market - book.book_value if market is not None else None
-    day = (
-        (price - prev) * book.quantity * fx
-        if source == "quote" and prev is not None and price is not None and fx is not None
-        else None
-    )
+    day = day_pct = None
+    if price is not None and fx is not None and prev is not None and prev_fx is not None:
+        day = (price * fx - prev * prev_fx) * book.quantity
+        day_pct = (price * fx / (prev * prev_fx) - 1) * 100 if prev * prev_fx else None
     gap = gaps.get(book.symbol)
     return ValuedPosition(
         symbol=book.symbol,
@@ -291,9 +328,7 @@ def _value(
             else None
         ),
         day_change=day,
-        day_change_pct=(
-            (price - prev) / prev * 100 if day is not None and price is not None and prev else None
-        ),
+        day_change_pct=day_pct,
         weight=None,
         income=book.income,
         realized=book.realized,

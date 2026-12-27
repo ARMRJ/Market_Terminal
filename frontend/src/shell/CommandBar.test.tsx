@@ -16,6 +16,14 @@ registerScreen({
   component: ({ args }) => <p>showing {args.join(' ')}</p>,
 })
 
+registerScreen({
+  mnemonic: 'NOSEC',
+  title: 'Takes no tickers',
+  description: '',
+  securities: false,
+  component: () => <p>pages</p>,
+})
+
 function Shell() {
   useShortcuts()
   return (
@@ -80,4 +88,13 @@ it('still opens the pop-up on a tab with panels', async () => {
   await userEvent.keyboard('g')
   expect(screen.getByRole('dialog')).toBeTruthy()
   expect(field().value).toBe('g')
+})
+
+it('offers typed tickers only to panels that show securities', () => {
+  act(() => useTabs.getState().openPanel('NOSEC', []))
+  act(() => useCommandBar.getState().show('aapl'))
+  expect(field().value).toBe('aapl')
+  expect(screen.queryByText('This tab')).toBeNull()
+  act(() => useTabs.getState().openPanel('TST', []))
+  expect(screen.getAllByRole('option', { name: /show aapl/i })).toHaveLength(1)
 })

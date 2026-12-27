@@ -74,6 +74,9 @@ class Position(BaseModel):
 
 class ClosedPosition(BaseModel):
     symbol: str
+    #: Ticker that prices its past, for Performance.
+    quote_symbol: str
+    price_currency: str
     realized: float
     income: float
     last_trade: dt.date | None
@@ -120,6 +123,8 @@ class Portfolio(BaseModel):
     totals: Totals
     #: Positions with no price, left out of market totals.
     unpriced: list[str]
+    #: Rows the importer didn't recognise: kept, but not counted in positions.
+    unrecognised: int
 
 
 class TransactionOut(BaseModel):
@@ -232,10 +237,12 @@ def get_portfolio(
                 withdrawals=0,
             ),
             unpriced=[],
+            unrecognised=0,
         )
     v = service.value_account(store, chosen)
     ledger = v.ledger
     t = ledger.totals
+    tickers = store.symbol_settings()
     return Portfolio(
         accounts=[_account(a) for a in accounts],
         account=next(_account(a) for a in accounts if a.account == chosen),
@@ -247,6 +254,10 @@ def get_portfolio(
         closed=[
             ClosedPosition(
                 symbol=b.symbol,
+                quote_symbol=tickers[b.symbol].quote_symbol if b.symbol in tickers else "",
+                price_currency=(
+                    tickers[b.symbol].price_currency if b.symbol in tickers else v.currency
+                ),
                 realized=b.realized,
                 income=b.income,
                 last_trade=b.last_trade,
@@ -279,6 +290,7 @@ def get_portfolio(
             withdrawals=t.withdrawals,
         ),
         unpriced=v.unpriced,
+        unrecognised=v.unrecognised,
     )
 
 

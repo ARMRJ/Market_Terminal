@@ -24,6 +24,7 @@ from market_terminal.api import (
     health,
     history,
     news,
+    performance,
     portfolio,
     quotes,
     series,
@@ -134,6 +135,7 @@ def create_app(
     app.include_router(news.router, prefix="/api")
     app.include_router(workspace.router, prefix="/api")
     app.include_router(portfolio.router, prefix="/api")
+    app.include_router(performance.router, prefix="/api")
 
     if settings.static_dir is not None:
         app.mount("/", StaticFiles(directory=settings.static_dir, html=True), name="ui")

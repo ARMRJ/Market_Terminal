@@ -13,6 +13,7 @@ import { gridTheme } from '@/grid/theme'
 import { usePanelValue } from '../panelState'
 import { registerScreen, type ScreenProps } from '../registry'
 import { useQuotes } from '../w/useQuotes'
+import { PerformancePage } from './PerformancePage'
 import {
   type ClosedPosition,
   describeImport,
@@ -23,8 +24,12 @@ import {
   kindLabel,
   type Portfolio,
   type Position,
+  pageOf,
+  type Shown,
   symbolsToWatch,
   type Transaction,
+  VIEWS,
+  type View,
 } from './portfolio'
 import {
   useImport,
@@ -34,12 +39,10 @@ import {
   useUpdateAccount,
 } from './usePortfolio'
 
-const VIEWS = [
-  { value: 'positions', label: 'Positions' },
+const SHOWN: { value: Shown; label: string }[] = [
+  { value: 'held', label: 'Held' },
   { value: 'closed', label: 'Closed' },
-  { value: 'transactions', label: 'Transactions' },
-] as const
-type View = (typeof VIEWS)[number]['value']
+]
 
 const POLL_MS = 60_000
 
@@ -91,6 +94,14 @@ function PriceCell({ data, valueFormatted }: ICellRendererParams<Position>) {
       )}
     </span>
   )
+}
+
+const TICKER = {
+  headerName: 'Ticker',
+  headerTooltip: 'Ticker that prices this holding. Double-click to change (e.g. ABC.NE).',
+  editable: true,
+  cellClass: 'text-fg-muted',
+  width: 95,
 }
 
 const POSITION_COLUMNS: ColDef<Position>[] = [
@@ -161,14 +172,7 @@ const POSITION_COLUMNS: ColDef<Position>[] = [
     width: 95,
   },
   { field: 'asset_class', headerName: 'Class', cellClass: 'font-sans text-fg-muted', width: 120 },
-  {
-    field: 'quote_symbol',
-    headerName: 'Ticker',
-    headerTooltip: 'Ticker that prices this position. Double-click to change (e.g. ABC.NE).',
-    editable: true,
-    cellClass: 'text-fg-muted',
-    width: 95,
-  },
+  { field: 'quote_symbol', ...TICKER },
 ]
 
 const CLOSED_COLUMNS: ColDef<ClosedPosition>[] = [
@@ -176,6 +180,7 @@ const CLOSED_COLUMNS: ColDef<ClosedPosition>[] = [
   { field: 'realized', headerName: 'Realized', ...signedMoney<ClosedPosition>() },
   { field: 'income', headerName: 'Income', ...money<ClosedPosition>() },
   { field: 'last_trade', headerName: 'Last trade', width: 110, cellClass: 'text-fg-muted' },
+  { field: 'quote_symbol', ...TICKER },
   {
     field: 'incomplete',
     headerName: '',
@@ -435,11 +440,19 @@ function GapNotice({ p }: { p: Portfolio }) {
 }
 
 function PortScreen(props: ScreenProps) {
-  const { openPanel } = props
-  const [savedView, setView] = usePanelValue<View>(props, 'view', 'positions')
-  const view = VIEWS.some((v) => v.value === savedView) ? savedView : 'positions'
-  const [account, setAccount] = usePanelValue<string | null>(props, 'account', null)
-  const portfolio = usePortfolio(account, POLL_MS)
+  const { args, setArgs, setState, openPanel } = props
+  const [savedView] = usePanelValue<string>(props, 'view', 'positions')
+  const [savedShown] = usePanelValue<Shown>(props, 'shown', 'held')
+  const page = pageOf(args, savedView)
+  const view = page.view
+  const shown = page.shown ?? savedShown
+  // Once the user picks a page, their choice replaces the one named in the command.
+  const show = (patch: { view?: View; shown?: Shown }) => {
+    setState({ view, shown, ...patch })
+    if (args.length > 0) setArgs([])
+  }
+  const [account, setAccount] = usePanelValue<string>(props, 'account', '')
+  const portfolio = usePortfolio(account || null, POLL_MS)
   const p = portfolio.data
   const transactions = useTransactions(p?.account?.account ?? null, view === 'transactions')
   const setTicker = useSetQuoteSymbol()
@@ -458,7 +471,9 @@ function PortScreen(props: ScreenProps) {
   const onPositionClick = (e: CellClickedEvent<Position>) => {
     if (e.data && e.column.getColId() !== 'quote_symbol') openPanel('G', [e.data.quote_symbol])
   }
-  const onTickerEdit = (e: CellValueChangedEvent<Position>) => {
+  const onTickerEdit = (
+    e: CellValueChangedEvent<Position> | CellValueChangedEvent<ClosedPosition>,
+  ) => {
     const value = String(e.newValue ?? '').trim()
     if (!e.data || !value || value === e.oldValue) return
     setTicker.mutate({
@@ -474,7 +489,20 @@ function PortScreen(props: ScreenProps) {
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-3 py-1">
         {p && <AccountPicker p={p} onPick={setAccount} />}
         {p && <AccountLabel p={p} />}
-        <Segmented<View> label="View" options={VIEWS} value={view} onChange={setView} />
+        <Segmented<View>
+          label="View"
+          options={VIEWS}
+          value={view}
+          onChange={(next) => show({ view: next })}
+        />
+        {view === 'positions' && (
+          <Segmented<Shown>
+            label="Positions shown"
+            options={SHOWN}
+            value={shown}
+            onChange={(next) => show({ shown: next })}
+          />
+        )}
         <ImportButtons onResult={setMessages} />
         {portfolio.error && (
           <span className="flex items-center gap-1 text-2xs text-down">
@@ -487,7 +515,7 @@ function PortScreen(props: ScreenProps) {
           </span>
         )}
         <span className="ml-auto text-2xs text-fg-subtle">
-          {view === 'positions' && p?.positions.length
+          {view === 'positions' && shown === 'held' && p?.positions.length
             ? 'Click a row for G · double-click Ticker to change it'
             : ''}
         </span>
@@ -504,8 +532,16 @@ function PortScreen(props: ScreenProps) {
           ))}
         </button>
       )}
-      {p && !empty && <Summary p={p} />}
-      {p && <GapNotice p={p} />}
+      {p && !empty && view !== 'performance' && <Summary p={p} />}
+      {p && view !== 'performance' && <GapNotice p={p} />}
+      {p && p.unrecognised > 0 && (
+        <div className="flex shrink-0 items-center gap-1.5 border-b border-border bg-surface-2 px-3 py-1 text-2xs text-warn">
+          <AlertTriangle size={12} className="shrink-0" />
+          {p.unrecognised === 1 ? '1 imported row is' : `${p.unrecognised} imported rows are`} of a
+          kind the importer doesn't know, and left out of positions. They are listed as Other under
+          Transactions.
+        </div>
+      )}
       {empty ? (
         <p className="m-auto max-w-md text-center text-fg-subtle">
           No broker data yet. Use <span className="text-fg">Import files</span> to pick your
@@ -517,7 +553,7 @@ function PortScreen(props: ScreenProps) {
         <p className="m-auto text-fg-subtle">{portfolio.isLoading ? 'Loading…' : ''}</p>
       ) : (
         <div className="min-h-0 flex-1">
-          {view === 'positions' && (
+          {view === 'positions' && shown === 'held' && (
             <AgGridReact<Position>
               theme={theme}
               rowData={p.positions}
@@ -531,15 +567,20 @@ function PortScreen(props: ScreenProps) {
               tooltipShowDelay={300}
             />
           )}
-          {view === 'closed' && (
+          {view === 'positions' && shown === 'closed' && (
             <AgGridReact<ClosedPosition>
               theme={theme}
               rowData={p.closed}
               columnDefs={CLOSED_COLUMNS}
               defaultColDef={{ sortable: true, resizable: true }}
               getRowId={(r) => r.data.symbol}
+              onCellValueChanged={onTickerEdit}
+              stopEditingWhenCellsLoseFocus
               animateRows={false}
             />
+          )}
+          {view === 'performance' && p.account && (
+            <PerformancePage account={p.account.account} panel={props} />
           )}
           {view === 'transactions' && (
             <AgGridReact<Transaction>
@@ -562,6 +603,7 @@ function PortScreen(props: ScreenProps) {
 registerScreen({
   mnemonic: 'PORT',
   title: 'Portfolio',
-  description: 'Broker holdings, P&L and transactions (imported CSV exports)',
+  description: 'Holdings, performance and transactions (PORT PERFORMANCE)',
+  securities: false,
   component: PortScreen,
 })

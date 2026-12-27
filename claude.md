@@ -51,7 +51,7 @@ References: Koyfin, current TradingView, Linear. Dark neutral greys (not pure bl
 ## Screens (opened from the command bar by typing the mnemonic)
 Each screen opens inside the current tab as a panel; a tab can hold several panels.
 - Command syntax (decided): Bloomberg order, arguments then function: `AAPL MSFT G`. Function first (`G AAPL`) also works. Typing any letter outside an input opens the command bar (top left, below the tabs); Ctrl+K too. An empty tab shows the command bar in the page, focused; typing and Ctrl+K go there. Every text entry box uses the `field` class (`index.css`).
-- Screen registry: each screen calls `registerScreen({ mnemonic, title, description, component })` and is imported in `frontend/src/screens/index.ts`. The command bar and workspace only read the registry; a new screen touches nothing else.
+- Screen registry: each screen calls `registerScreen({ mnemonic, title, description, component })` (`securities: false` if its arguments aren't tickers) and is imported in `frontend/src/screens/index.ts`. The command bar and workspace only read the registry; a new screen touches nothing else.
 - Shortcuts (mapping in `frontend/src/shell/shortcuts.ts`): two sets for tabs.
   - Ctrl, Chrome-style, desktop window only (browsers reserve these and never pass them to a page): Ctrl+T new, Ctrl+W close, Ctrl+Tab / Ctrl+Shift+Tab or Ctrl+PgDn/PgUp switch, Ctrl+1..8 jump, Ctrl+9 last. Ctrl+K command bar.
   - Alt, work everywhere including the browser: Alt+T new, Alt+W close, Alt+[ / Alt+] previous/next, Alt+1..8 jump, Alt+9 last. Matched on physical keys (`e.code`).
@@ -86,7 +86,9 @@ Each screen opens inside the current tab as a panel; a tab can hold several pane
 - Needs OHLC data, so it comes with the equity/crypto adapters. The Bank of Canada only publishes one daily value.
 
 ### PORT: portfolio
-- Built: broker holdings and P&L from imported CSV exports (docs/adr/0006). Summary strip (market value, day, unrealized, book, realized, income, fees, contributions), Positions / Closed / Transactions views, gap warnings where the history doesn't explain the holdings. "Import files" uploads CSVs; "Import folder" reads `imports/` (`MT_BROKER_IMPORT_DIR`). Click a position for G; double-click its Ticker to fix the pricing ticker (e.g. `ABC.NE`). Positions are priced from stored quotes (registered and kept fresh through `/api/quotes`), else the broker's snapshot price.
+- Built: broker holdings and P&L from imported CSV exports (docs/adr/0006). Summary strip (market value, day, unrealized, book, realized, income, fees, contributions), Positions (held or closed) / Performance / Transactions pages (`PORT PERFORMANCE` opens one by name; `pageOf` in `portfolio.ts`), gap warnings where the history doesn't explain the holdings. "Import files" uploads CSVs; "Import folder" reads `imports/` (`MT_BROKER_IMPORT_DIR`). Click a position for G; double-click its Ticker to fix the pricing ticker (e.g. `ABC.NE`). Positions are priced from stored quotes (registered and kept fresh through `/api/quotes`), else the broker's snapshot price.
+- Performance page, built (docs/adr/0010): time- and money-weighted returns by period, growth and drawdown against a benchmark, contribution per holding (price, currency, income), returns by month. Benchmarks are dated ETF mixes the user edits on the page. `GET /api/portfolio/performance`, `/api/portfolio/benchmarks`; the maths is in `portfolio/` (`history.py` replay, `performance.py`, `benchmark.py`, `report.py` puts it together). If the history doesn't add up, the page says why and shows no returns.
+- Planned next, each on approval: a Mix tool (find a mix, adjust it to the user's views), attribution, risk, ideas and screening.
 
 ### DB: series database
 - Built (docs/adr/0007): every stored series with its ID, class, source, units, frequency, dates, last update and error; filter box, "problems only", time of the last backup. Click or Enter opens a series' stored data beside the list (`DataPane.tsx`: prices or values, dividends, capital gains, splits, newest first); double-click opens G; the row buttons fetch now or remove (Delete key) after a confirmation that names the watchlists and portfolio symbols using it. Catalog series can't be removed. Logic in `screens/db/database.ts`.
@@ -144,7 +146,7 @@ Each screen opens inside the current tab as a panel; a tab can hold several pane
 - Every stored value carries its source and an as-of timestamp, and the UI shows them. Never show stale data silently.
 - Store timestamps in UTC, display local. Use exchange calendars (`exchange_calendars`) so market holidays aren't treated as missing data.
 - Macro data gets revised: charts show the latest value and earlier ones are kept with the time we saw the change (not the official release date).
-- Corporate actions: decided for charts (split-adjusted candles, dividend-adjusted comparisons; docs/adr/0004). Still open for P&L: ticker changes, and how splits apply to imported trades.
+- Corporate actions: decided for charts (split-adjusted candles, dividend-adjusted comparisons; docs/adr/0004). Splits on imported trades: docs/adr/0010. Still open for P&L: ticker changes, transfers in kind and mergers.
 - One base currency (CAD) and one FX source for conversions.
 - Check free-source coverage of the actual symbols (TSX, options) before building screens on them.
 - The database is backed up daily (7 kept) and before each migration (3 kept) in `data/backups/`, on the same disk; restore steps in docs/adr/0007. Imported broker files are archived in `data/imports/`.

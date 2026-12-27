@@ -1827,6 +1827,172 @@
           }
         }
       }
+    },
+    "/api/portfolio/performance": {
+      "get": {
+        "tags": [
+          "portfolio"
+        ],
+        "summary": "Get Performance",
+        "description": "Returns for one account (the first if none is given) against a saved benchmark.",
+        "operationId": "get_performance_api_portfolio_performance_get",
+        "parameters": [
+          {
+            "name": "account",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 20
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account"
+            }
+          },
+          {
+            "name": "benchmark",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 60
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Benchmark"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Performance"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such account"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/portfolio/benchmarks": {
+      "get": {
+        "tags": [
+          "portfolio"
+        ],
+        "summary": "List Benchmarks",
+        "operationId": "list_benchmarks_api_portfolio_benchmarks_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BenchmarkOut"
+                  },
+                  "title": "Response List Benchmarks Api Portfolio Benchmarks Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "portfolio"
+        ],
+        "summary": "Save Benchmark",
+        "description": "Create a benchmark, or save a new version of it. Earlier versions are kept.",
+        "operationId": "save_benchmark_api_portfolio_benchmarks_put",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BenchmarkIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BenchmarkOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The mix can't be used"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "portfolio"
+        ],
+        "summary": "Delete Benchmark",
+        "operationId": "delete_benchmark_api_portfolio_benchmarks_delete",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 60,
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such one"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2160,11 +2326,93 @@
         ],
         "title": "BarOut"
       },
+      "BenchmarkIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "rebalance": {
+            "type": "string",
+            "enum": [
+              "monthly",
+              "quarterly",
+              "yearly"
+            ],
+            "title": "Rebalance"
+          },
+          "components": {
+            "items": {
+              "$ref": "#/components/schemas/ComponentModel"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Components"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "rebalance",
+          "components"
+        ],
+        "title": "BenchmarkIn"
+      },
+      "BenchmarkOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "rebalance": {
+            "type": "string",
+            "enum": [
+              "monthly",
+              "quarterly",
+              "yearly"
+            ],
+            "title": "Rebalance"
+          },
+          "components": {
+            "items": {
+              "$ref": "#/components/schemas/ComponentModel"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Components"
+          },
+          "saved_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Saved At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "rebalance",
+          "components",
+          "saved_at"
+        ],
+        "title": "BenchmarkOut"
+      },
       "ClosedPosition": {
         "properties": {
           "symbol": {
             "type": "string",
             "title": "Symbol"
+          },
+          "quote_symbol": {
+            "type": "string",
+            "title": "Quote Symbol"
+          },
+          "price_currency": {
+            "type": "string",
+            "title": "Price Currency"
           },
           "realized": {
             "type": "number",
@@ -2194,12 +2442,79 @@
         "type": "object",
         "required": [
           "symbol",
+          "quote_symbol",
+          "price_currency",
           "realized",
           "income",
           "last_trade",
           "incomplete"
         ],
         "title": "ClosedPosition"
+      },
+      "ComponentModel": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Symbol"
+          },
+          "weight": {
+            "type": "number",
+            "title": "Weight"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "weight"
+        ],
+        "title": "ComponentModel"
+      },
+      "ContributionOut": {
+        "properties": {
+          "symbol": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symbol"
+          },
+          "contribution": {
+            "type": "number",
+            "title": "Contribution"
+          },
+          "price": {
+            "type": "number",
+            "title": "Price"
+          },
+          "currency": {
+            "type": "number",
+            "title": "Currency"
+          },
+          "income": {
+            "type": "number",
+            "title": "Income"
+          },
+          "gain": {
+            "type": "number",
+            "title": "Gain"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "contribution",
+          "price",
+          "currency",
+          "income",
+          "gain"
+        ],
+        "title": "ContributionOut"
       },
       "CurrentWeather": {
         "properties": {
@@ -3548,6 +3863,60 @@
         ],
         "title": "LegInfo"
       },
+      "LevelOut": {
+        "properties": {
+          "time": {
+            "type": "string",
+            "format": "date",
+            "title": "Time"
+          },
+          "value": {
+            "type": "number",
+            "title": "Value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "time",
+          "value"
+        ],
+        "title": "LevelOut"
+      },
+      "MonthOut": {
+        "properties": {
+          "month": {
+            "type": "integer",
+            "title": "Month"
+          },
+          "portfolio": {
+            "type": "number",
+            "title": "Portfolio"
+          },
+          "benchmark": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Benchmark"
+          },
+          "partial": {
+            "type": "boolean",
+            "title": "Partial"
+          }
+        },
+        "type": "object",
+        "required": [
+          "month",
+          "portfolio",
+          "benchmark",
+          "partial"
+        ],
+        "title": "MonthOut"
+      },
       "NewsItemOut": {
         "properties": {
           "id": {
@@ -3623,6 +3992,260 @@
           "feeds"
         ],
         "title": "NewsPage"
+      },
+      "Performance": {
+        "properties": {
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "benchmark": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BenchmarkOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "blocked": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Blocked"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes"
+          },
+          "checks_passed": {
+            "type": "integer",
+            "title": "Checks Passed"
+          },
+          "checks": {
+            "type": "integer",
+            "title": "Checks"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "end_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Reason"
+          },
+          "periods": {
+            "items": {
+              "$ref": "#/components/schemas/PeriodOut"
+            },
+            "type": "array",
+            "title": "Periods"
+          },
+          "portfolio_growth": {
+            "items": {
+              "$ref": "#/components/schemas/LevelOut"
+            },
+            "type": "array",
+            "title": "Portfolio Growth"
+          },
+          "benchmark_growth": {
+            "items": {
+              "$ref": "#/components/schemas/LevelOut"
+            },
+            "type": "array",
+            "title": "Benchmark Growth"
+          },
+          "years": {
+            "items": {
+              "$ref": "#/components/schemas/YearOut"
+            },
+            "type": "array",
+            "title": "Years"
+          },
+          "symbols": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Symbols"
+          },
+          "holding_symbols": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Holding Symbols"
+          }
+        },
+        "type": "object",
+        "required": [
+          "currency",
+          "benchmark",
+          "blocked",
+          "notes",
+          "checks_passed",
+          "checks",
+          "end",
+          "end_reason",
+          "periods",
+          "portfolio_growth",
+          "benchmark_growth",
+          "years",
+          "symbols",
+          "holding_symbols"
+        ],
+        "title": "Performance"
+      },
+      "PeriodOut": {
+        "properties": {
+          "period": {
+            "type": "string",
+            "enum": [
+              "1M",
+              "3M",
+              "YTD",
+              "1Y",
+              "3Y",
+              "START"
+            ],
+            "title": "Period"
+          },
+          "start": {
+            "type": "string",
+            "format": "date",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "format": "date",
+            "title": "End"
+          },
+          "annualized": {
+            "type": "boolean",
+            "title": "Annualized"
+          },
+          "portfolio": {
+            "type": "number",
+            "title": "Portfolio"
+          },
+          "benchmark": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Benchmark"
+          },
+          "money_weighted": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Money Weighted"
+          },
+          "benchmark_money_weighted": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Benchmark Money Weighted"
+          },
+          "start_value": {
+            "type": "number",
+            "title": "Start Value"
+          },
+          "net_deposits": {
+            "type": "number",
+            "title": "Net Deposits"
+          },
+          "end_value": {
+            "type": "number",
+            "title": "End Value"
+          },
+          "benchmark_end_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Benchmark End Value"
+          },
+          "drawdown": {
+            "type": "number",
+            "title": "Drawdown"
+          },
+          "benchmark_drawdown": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Benchmark Drawdown"
+          },
+          "contributions": {
+            "items": {
+              "$ref": "#/components/schemas/ContributionOut"
+            },
+            "type": "array",
+            "title": "Contributions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "period",
+          "start",
+          "end",
+          "annualized",
+          "portfolio",
+          "benchmark",
+          "money_weighted",
+          "benchmark_money_weighted",
+          "start_value",
+          "net_deposits",
+          "end_value",
+          "benchmark_end_value",
+          "drawdown",
+          "benchmark_drawdown",
+          "contributions"
+        ],
+        "title": "PeriodOut"
       },
       "PlaceInfo": {
         "properties": {
@@ -3822,6 +4445,10 @@
             },
             "type": "array",
             "title": "Unpriced"
+          },
+          "unrecognised": {
+            "type": "integer",
+            "title": "Unrecognised"
           }
         },
         "type": "object",
@@ -3836,7 +4463,8 @@
           "closed",
           "gaps",
           "totals",
-          "unpriced"
+          "unpriced",
+          "unrecognised"
         ],
         "title": "Portfolio"
       },
@@ -5133,6 +5761,44 @@
           "data"
         ],
         "title": "Workspace"
+      },
+      "YearOut": {
+        "properties": {
+          "year": {
+            "type": "integer",
+            "title": "Year"
+          },
+          "portfolio": {
+            "type": "number",
+            "title": "Portfolio"
+          },
+          "benchmark": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Benchmark"
+          },
+          "months": {
+            "items": {
+              "$ref": "#/components/schemas/MonthOut"
+            },
+            "type": "array",
+            "title": "Months"
+          }
+        },
+        "type": "object",
+        "required": [
+          "year",
+          "portfolio",
+          "benchmark",
+          "months"
+        ],
+        "title": "YearOut"
       }
     }
   }

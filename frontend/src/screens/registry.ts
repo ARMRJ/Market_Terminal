@@ -29,6 +29,11 @@ export interface ScreenDef {
    * replace its securities (G, GP; the default) or add to them (W's sheet).
    */
   argsMode?: 'replace' | 'append'
+  /**
+   * False if the arguments aren't securities (PORT's name a page): the panel header then has
+   * no securities field, and tickers typed alone are not offered to it.
+   */
+  securities?: false
 }
 
 const screens = new Map<string, ScreenDef>()

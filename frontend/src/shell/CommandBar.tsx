@@ -66,7 +66,10 @@ function CommandBody({ search, setSearch, active, onDone, escHint, inputRef }: C
   const ids = series.map((s) => s.id)
 
   const typed = parseArgs(search)
-  const targets = typed.length > 0 && !namesFunction(screens, search) ? panels : []
+  const targets =
+    typed.length > 0 && !namesFunction(screens, search)
+      ? panels.filter((p) => getScreen(p.mnemonic)?.securities !== false)
+      : []
 
   const run = (mnemonic: string) => {
     openPanel(mnemonic, argsFor(mnemonic, search))
