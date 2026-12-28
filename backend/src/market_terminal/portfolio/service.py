@@ -6,15 +6,15 @@ from __future__ import annotations
 import hashlib
 import logging
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 from market_terminal.portfolio.csv_export import ExportFormatError, parse_export
-from market_terminal.portfolio.ledger import EPS, Gap, Ledger, SymbolBook, build_ledger
+from market_terminal.portfolio.ledger import EPS, Gap, Ledger, SymbolBook, build_ledger, replay
 from market_terminal.portfolio.models import Holding, ParsedExport, Transaction
 from market_terminal.portfolio.splits import Splits, on_todays_basis
 from market_terminal.store import AmbiguousSymbolError, SeriesStore
-from market_terminal.store.portfolio_store import ImportFile
+from market_terminal.store.portfolio_store import ImportFile, SymbolSetting
 
 log = logging.getLogger(__name__)
 
@@ -29,10 +29,12 @@ class ImportResult:
     as_of: date | None
     rows: int = 0
     added: int = 0
-    #: The same bytes were imported before; nothing was done.
+    #: The same bytes were imported before, and there was nothing new to get from them.
     duplicate: bool = False
     error: str | None = None
     warnings: list[str] = field(default_factory=list)
+    #: Rows that couldn't be read, each with the file and line.
+    skipped: list[str] = field(default_factory=list)
 
 
 def guess_quote_symbol(symbol: str, price_currency: str) -> str:
@@ -44,6 +46,30 @@ def guess_quote_symbol(symbol: str, price_currency: str) -> str:
     return symbol
 
 
+def pricing(settings: dict[str, SymbolSetting], symbol: str, currency: str) -> SymbolSetting:
+    """Which ticker prices `symbol`, and in what currency. Everything asks here, so a symbol
+    without a setting (units only ever received as a stock dividend) gets the same guess
+    everywhere. `currency`: the account's."""
+    return settings.get(symbol) or SymbolSetting(
+        symbol, guess_quote_symbol(symbol, currency), currency, edited=False
+    )
+
+
+def _worth_rereading(store: SeriesStore, previous: ImportFile) -> bool:
+    """Whether importing the same file again could bring in something: a newer parser may read
+    rows it couldn't before. Not once another holdings file has replaced this one's."""
+    if previous.skipped == []:
+        return False
+    if previous.kind != "holdings":
+        return True
+    same_day = (
+        f
+        for f in store.import_files()  # newest first
+        if (f.kind, f.account, f.as_of) == ("holdings", previous.account, previous.as_of)
+    )
+    return next(same_day).file_id == previous.file_id
+
+
 def import_bytes(
     store: SeriesStore,
     archive_dir: Path,
@@ -51,16 +77,20 @@ def import_bytes(
     content: bytes,
     account: str | None = None,
 ) -> ImportResult:
-    """Import one export. Idempotent: the same file twice is skipped; overlapping
-    transaction exports add only rows not stored yet."""
+    """Import one export. Idempotent: the same file twice adds nothing, and is only read again
+    if rows were missed the first time; overlapping transaction exports add only rows not
+    stored yet."""
     file_id = hashlib.sha256(content).hexdigest()
     result = ImportResult(name=name, kind=None, account=None, as_of=None)
-    if store.import_file(file_id) is not None:
-        previous = store.import_file(file_id)
-        assert previous is not None
-        result.kind, result.account, result.as_of = previous.kind, previous.account, previous.as_of
-        result.rows, result.duplicate = previous.rows, True
-        return result
+    previous = store.import_file(file_id)
+    if previous is not None:
+        if not _worth_rereading(store, previous):
+            result.kind, result.account = previous.kind, previous.account
+            result.as_of, result.rows, result.duplicate = previous.as_of, previous.rows, True
+            result.skipped = previous.skipped or []
+            return result
+        # The same account and date as before, even if the file was renamed since.
+        name, account = previous.name, previous.account
     try:
         text = content.decode("utf-8-sig")
     except UnicodeDecodeError:
@@ -72,18 +102,25 @@ def import_bytes(
         return result
 
     result.kind, result.account, result.as_of = parsed.kind, parsed.account, parsed.as_of
-    result.warnings = parsed.warnings
+    if previous is not None:
+        result.as_of = previous.as_of
+    result.warnings, result.skipped = parsed.warnings, parsed.skipped
     if parsed.kind == "holdings":
-        as_of = parsed.as_of or datetime.now(UTC).date()
+        as_of = result.as_of or datetime.now(UTC).date()
         result.as_of = as_of
-        result.rows = result.added = store.replace_holdings(
-            parsed.account, as_of, parsed.holdings, file_id
-        )
+        stored = store.holdings_on(parsed.account, as_of) if previous else []
+        result.rows = len(parsed.holdings)
+        result.added = sum(h not in stored for h in parsed.holdings)
+        if result.added or not previous:
+            store.replace_holdings(parsed.account, as_of, parsed.holdings, file_id)
     else:
         result.rows = len(parsed.transactions)
         result.added = store.add_transactions(parsed.transactions, file_id)
 
-    _remember_symbols(store, parsed)
+    result.duplicate = previous is not None and not result.added
+    if not result.duplicate:
+        # An old file read again must not undo what newer ones told us.
+        _remember_symbols(store, parsed, only_new=previous is not None)
     currency = next((t.currency for t in parsed.transactions), "CAD")
     store.ensure_account(parsed.account, currency)
     _archive(archive_dir, file_id, name, content)
@@ -95,8 +132,12 @@ def import_bytes(
             name=name,
             as_of=result.as_of,
             rows=result.rows,
-            added=result.added,
-            imported_at=datetime.now(UTC),
+            added=result.added + (previous.added if previous else 0),
+            imported_at=previous.imported_at if previous else datetime.now(UTC),
+            skipped=result.skipped,
+            dismissed=previous is not None
+            and previous.dismissed
+            and previous.skipped == result.skipped,
         )
     )
     log.info("imported %s: %s rows, %s new", name, result.rows, result.added)
@@ -123,7 +164,7 @@ def _archive(archive_dir: Path, file_id: str, name: str, content: bytes) -> None
         target.write_bytes(content)
 
 
-def _remember_symbols(store: SeriesStore, parsed: ParsedExport) -> None:
+def _remember_symbols(store: SeriesStore, parsed: ParsedExport, only_new: bool) -> None:
     currencies: dict[str, str] = {}
     for h in parsed.holdings:
         currencies.setdefault(h.symbol, h.currency or "CAD")
@@ -133,7 +174,7 @@ def _remember_symbols(store: SeriesStore, parsed: ParsedExport) -> None:
             currencies[t.symbol] = t.price_currency
     known = store.symbol_settings()
     for symbol, currency in currencies.items():
-        if symbol in known and parsed.kind == "holdings":
+        if symbol in known and (only_new or parsed.kind == "holdings"):
             continue  # a holdings file can't tell USD listings apart; keep what we have
         store.guess_symbol(symbol, guess_quote_symbol(symbol, currency), currency)
 
@@ -186,14 +227,20 @@ class Valuation:
     unrecognised: int
 
 
+#: Extra values to read, in case the newest ones are unusable.
+_SPARE = 5
+
+
 def _latest(store: SeriesStore, query: str, n: int = 2) -> tuple[list[tuple[date, float]], str]:
+    """The last `n` usable values, newest first. Zero is a source's way of saying none."""
     try:
         series = store.resolve(query)
     except AmbiguousSymbolError:
         return [], ""  # shown as unpriced; the user can set the full id as the ticker
     if series is None:
         return [], ""
-    return [(d, v) for d, v, _ in store.latest(series.series_id, n)], series.currency
+    rows = [(d, v) for d, v, _ in store.latest(series.series_id, n + _SPARE) if v > 0]
+    return rows[:n], series.currency
 
 
 #: Recent rates to look through for the one in force on a price's date.
@@ -213,16 +260,15 @@ def _fx(store: SeriesStore, from_ccy: str, to_ccy: str, on: date | None = None) 
     return None
 
 
-def splits_for(store: SeriesStore, txns: list[Transaction], holdings: list[Holding]) -> Splits:
+def splits_for(
+    store: SeriesStore, txns: list[Transaction], holdings: list[Holding], currency: str
+) -> Splits:
     """Stored splits of everything ever held, by the broker's symbol."""
     settings = store.symbol_settings()
     out: Splits = {}
     for symbol in {t.symbol for t in txns if t.symbol} | {h.symbol for h in holdings}:
-        setting = settings.get(symbol)
-        if setting is None:
-            continue
         try:
-            series = store.resolve(setting.quote_symbol)
+            series = store.resolve(pricing(settings, symbol, currency).quote_symbol)
         except AmbiguousSymbolError:
             continue
         actions = store.actions(series.series_id) if series else []
@@ -232,22 +278,53 @@ def splits_for(store: SeriesStore, txns: list[Transaction], holdings: list[Holdi
     return out
 
 
+def _account_currency(store: SeriesStore, account: str) -> str:
+    return next((a.currency for a in store.accounts() if a.account == account), "CAD")
+
+
+def _snapshot_today(
+    raw: list[Transaction], splits: Splits, as_of: date, rows: list[Holding]
+) -> tuple[list[Transaction], list[Holding]]:
+    """The transactions and the holdings export, on today's split basis. A split booked on the
+    day of the export may have come after it: then the export counts as the day before's, if
+    that is what makes its units match the history."""
+    txns, holdings = on_todays_basis(raw, splits, as_of, rows)
+    _, before = on_todays_basis(raw, splits, as_of - timedelta(days=1), rows)
+    if holdings == before:
+        return txns, holdings
+    histories = (
+        replay(t for t in txns if t.trade_date <= as_of),
+        replay(t for t in txns if t.trade_date < as_of),
+    )
+
+    def fits(h: Holding) -> bool:
+        return any(
+            abs(h.quantity - books[h.symbol].quantity) <= EPS
+            for books in histories
+            if h.symbol in books
+        )
+
+    return txns, [
+        b if fits(b) and not fits(h) else h for h, b in zip(holdings, before, strict=True)
+    ]
+
+
 def load_ledger(store: SeriesStore, account: str) -> tuple[Ledger, list[Transaction]]:
     """The account's ledger and its transactions, both on today's split basis."""
     snapshot = store.latest_holdings(account)
     raw = store.transactions(account)
+    currency = _account_currency(store, account)
     if snapshot is None:
-        txns, _ = on_todays_basis(raw, splits_for(store, raw, []))
+        txns, _ = on_todays_basis(raw, splits_for(store, raw, [], currency))
         return build_ledger(account, txns), txns
     as_of, rows = snapshot
-    txns, holdings = on_todays_basis(raw, splits_for(store, raw, rows), as_of, rows)
+    txns, holdings = _snapshot_today(raw, splits_for(store, raw, rows, currency), as_of, rows)
     return build_ledger(account, txns, as_of, holdings), txns
 
 
 def value_account(store: SeriesStore, account: str) -> Valuation:
     ledger, txns = load_ledger(store, account)
-    accounts = {a.account: a for a in store.accounts()}
-    currency = accounts[account].currency if account in accounts else "CAD"
+    currency = _account_currency(store, account)
     settings = store.symbol_settings()
     gaps: dict[str, Gap] = {g.symbol: g for g in ledger.gaps}
 
@@ -273,14 +350,13 @@ def _value(
     store: SeriesStore,
     book: SymbolBook,
     ledger: Ledger,
-    settings: dict,
+    settings: dict[str, SymbolSetting],
     gaps: dict[str, Gap],
     currency: str,
 ) -> ValuedPosition:
     held: Holding | None = ledger.snapshot.get(book.symbol)
-    setting = settings.get(book.symbol)
-    price_currency = setting.price_currency if setting else (held.currency if held else currency)
-    quote_symbol = setting.quote_symbol if setting else guess_quote_symbol(book.symbol, currency)
+    setting = pricing(settings, book.symbol, currency)
+    quote_symbol, price_currency = setting.quote_symbol, setting.price_currency
 
     rows, series_ccy = _latest(store, quote_symbol)
     price = prev = fx = prev_fx = None

@@ -4,6 +4,7 @@ import type {
   ColDef,
   ICellRendererParams,
   ValueFormatterParams,
+  ValueParserParams,
 } from 'ag-grid-community'
 import { AgGridReact } from 'ag-grid-react'
 import { AlertTriangle, FolderInput, Loader2, Pencil, Upload } from 'lucide-react'
@@ -25,6 +26,7 @@ import {
   type Portfolio,
   type Position,
   pageOf,
+  readTicker,
   type Shown,
   symbolsToWatch,
   type Transaction,
@@ -32,6 +34,7 @@ import {
   type View,
 } from './portfolio'
 import {
+  useDismissSkipped,
   useImport,
   usePortfolio,
   useSetQuoteSymbol,
@@ -100,6 +103,8 @@ const TICKER = {
   headerName: 'Ticker',
   headerTooltip: 'Ticker that prices this holding. Double-click to change (e.g. ABC.NE).',
   editable: true,
+  // Also runs when the Delete key clears the cell.
+  valueParser: (p: ValueParserParams) => readTicker(p.newValue, p.oldValue),
   cellClass: 'text-fg-muted',
   width: 95,
 }
@@ -326,6 +331,7 @@ function AccountLabel({ p }: { p: Portfolio }) {
         onClick={() => {
           setName(account.name)
           setType(account.type)
+          update.reset()
           setEditing(true)
         }}
         className="flex items-center gap-1 text-xs text-fg hover:text-accent"
@@ -343,9 +349,12 @@ function AccountLabel({ p }: { p: Portfolio }) {
       className="flex items-center gap-1"
       onSubmit={(e) => {
         e.preventDefault()
-        if (name.trim())
-          update.mutate({ account: account.account, name: name.trim(), type: type.trim() })
-        setEditing(false)
+        if (!name.trim()) return setEditing(false)
+        // Stays open until it is saved, so a failure doesn't lose what was typed.
+        update.mutate(
+          { account: account.account, name: name.trim(), type: type.trim() },
+          { onSuccess: () => setEditing(false) },
+        )
       }}
       onKeyDown={(e) => {
         e.stopPropagation()
@@ -365,9 +374,14 @@ function AccountLabel({ p }: { p: Portfolio }) {
         onChange={(e) => setType(e.target.value)}
         aria-label="Account type"
       />
-      <button type="submit" className="text-2xs text-accent">
+      <button
+        type="submit"
+        disabled={update.isPending}
+        className="text-2xs text-accent disabled:opacity-40"
+      >
         Save
       </button>
+      {update.error && <span className="text-2xs text-down">{update.error.message}</span>}
     </form>
   )
 }
@@ -439,6 +453,39 @@ function GapNotice({ p }: { p: Portfolio }) {
   )
 }
 
+/** Rows missing from every figure, so this shows on every page. */
+function SkippedNotice({ rows, account }: { rows: string[]; account: string }) {
+  const dismiss = useDismissSkipped()
+  if (rows.length === 0) return null
+  return (
+    <div className="flex shrink-0 items-start gap-1.5 border-b border-border bg-surface-2 px-3 py-1 text-2xs text-warn">
+      <AlertTriangle size={12} className="mt-0.5 shrink-0" />
+      <details className="min-w-0">
+        <summary className="cursor-pointer">
+          {rows.length === 1 ? '1 row' : `${rows.length} rows`} of the imported files couldn't be
+          read. Figures may be wrong without {rows.length === 1 ? 'it' : 'them'}.
+        </summary>
+        <ul className="max-h-40 overflow-y-auto py-1 pl-4">
+          {rows.map((row, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: two files can share a name and a line
+            <li key={i}>{row}</li>
+          ))}
+        </ul>
+        <button
+          type="button"
+          className="text-fg-muted underline hover:text-fg"
+          disabled={dismiss.isPending}
+          onClick={() => dismiss.mutate(account)}
+          title="For rows you have imported from another file or don't need. New ones will still show."
+        >
+          I've dealt with these
+        </button>
+        {dismiss.error && <span className="ml-2 text-down">{dismiss.error.message}</span>}
+      </details>
+    </div>
+  )
+}
+
 function PortScreen(props: ScreenProps) {
   const { args, setArgs, setState, openPanel } = props
   const [savedView] = usePanelValue<string>(props, 'view', 'positions')
@@ -469,26 +516,43 @@ function PortScreen(props: ScreenProps) {
   }, [quotes.dataUpdatedAt, refetch])
 
   const onPositionClick = (e: CellClickedEvent<Position>) => {
-    if (e.data && e.column.getColId() !== 'quote_symbol') openPanel('G', [e.data.quote_symbol])
+    const ticker = e.data?.quote_symbol
+    if (ticker && e.column.getColId() !== 'quote_symbol') openPanel('G', [ticker])
   }
   const onTickerEdit = (
     e: CellValueChangedEvent<Position> | CellValueChangedEvent<ClosedPosition>,
   ) => {
-    const value = String(e.newValue ?? '').trim()
+    const value = readTicker(e.newValue, '')
     if (!e.data || !value || value === e.oldValue) return
-    setTicker.mutate({
-      symbol: e.data.symbol,
-      quote_symbol: value,
-      price_currency: value.includes('.') ? 'CAD' : e.data.price_currency,
-    })
+    const row = e.data
+    const { symbol, price_currency } = row
+    const about = `${symbol}: ticker `
+    setTicker
+      .mutateAsync({
+        symbol,
+        quote_symbol: value,
+        price_currency: value.includes('.') ? 'CAD' : price_currency,
+      })
+      .then(() => setMessages((old) => old.filter((m) => !m.startsWith(about))))
+      .catch((err: Error) => {
+        // Back to what is stored, so that typing it again counts as a change.
+        if (row.quote_symbol === value) row.quote_symbol = String(e.oldValue ?? '')
+        if (!e.api.isDestroyed()) e.api.refreshCells({ columns: ['quote_symbol'], force: true })
+        // Caught per edit: a second edit must not hide that the first one failed.
+        const text = `${about}${value} was not saved. ${err.message}`
+        setMessages((old) => [...old.filter((m) => m !== text), text])
+      })
   }
 
+  const loadError = portfolio.error ?? (view === 'transactions' ? transactions.error : null)
   const empty = p && !p.account
+  // This page has its own notes on what it covers, and needs the room.
+  const analysis = view === 'performance'
   return (
     <div className="flex h-full flex-col">
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-3 py-1">
         {p && <AccountPicker p={p} onPick={setAccount} />}
-        {p && <AccountLabel p={p} />}
+        {p && <AccountLabel key={p.account?.account} p={p} />}
         <Segmented<View>
           label="View"
           options={VIEWS}
@@ -504,9 +568,9 @@ function PortScreen(props: ScreenProps) {
           />
         )}
         <ImportButtons onResult={setMessages} />
-        {portfolio.error && (
+        {loadError && (
           <span className="flex items-center gap-1 text-2xs text-down">
-            <AlertTriangle size={12} /> {portfolio.error.message}
+            <AlertTriangle size={12} /> {loadError.message}
           </span>
         )}
         {p && p.unpriced.length > 0 && (
@@ -532,8 +596,9 @@ function PortScreen(props: ScreenProps) {
           ))}
         </button>
       )}
-      {p && !empty && view !== 'performance' && <Summary p={p} />}
-      {p && view !== 'performance' && <GapNotice p={p} />}
+      {p && !empty && !analysis && <Summary p={p} />}
+      {p && !analysis && <GapNotice p={p} />}
+      {p?.account && <SkippedNotice rows={p.skipped} account={p.account.account} />}
       {p && p.unrecognised > 0 && (
         <div className="flex shrink-0 items-center gap-1.5 border-b border-border bg-surface-2 px-3 py-1 text-2xs text-warn">
           <AlertTriangle size={12} className="shrink-0" />
@@ -582,7 +647,8 @@ function PortScreen(props: ScreenProps) {
           {view === 'performance' && p.account && (
             <PerformancePage account={p.account.account} panel={props} />
           )}
-          {view === 'transactions' && (
+          {/* After a failed load, an empty grid would look like an account with none. */}
+          {view === 'transactions' && (transactions.data || !transactions.error) && (
             <AgGridReact<Transaction>
               theme={theme}
               rowData={transactions.data ?? []}
@@ -603,7 +669,7 @@ function PortScreen(props: ScreenProps) {
 registerScreen({
   mnemonic: 'PORT',
   title: 'Portfolio',
-  description: 'Holdings, performance and transactions (PORT PERFORMANCE)',
+  description: 'Holdings, performance and transactions',
   securities: false,
   component: PortScreen,
 })

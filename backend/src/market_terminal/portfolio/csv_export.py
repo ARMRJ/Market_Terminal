@@ -15,6 +15,7 @@ Quirks handled here so nothing downstream sees them:
 - A dividend reinvestment is "Buy" with price 0; its price is only in the description
   ("REINV @C$ 49.84").
 - "Fee" rows are charges when negative and rebates when positive.
+- Negative numbers may be in accounting notation: (500.00) is -500.
 - Descriptions are padded with runs of spaces, and may contain account and confirmation
   numbers: long digit runs are masked to their last four digits before storing.
 - In holdings, a US-listed security's average cost and market price are in USD although
@@ -104,7 +105,12 @@ def _num(value: str) -> float | None:
     value = value.strip().replace(",", "").replace("$", "")
     if not value:
         return None
-    return float(value)
+    try:
+        if value.startswith("(") and value.endswith(")"):  # accounting notation
+            return -abs(float(value[1:-1]))
+        return float(value)
+    except ValueError:
+        raise ValueError(f"unreadable number {value!r}") from None
 
 
 def _date(value: str) -> date | None:
@@ -161,11 +167,15 @@ def _txn_id(t: Transaction, occurrence: int) -> str:
     return hashlib.sha256(key.encode()).hexdigest()[:32]
 
 
-def _rows(text: str) -> tuple[list[str], list[dict[str, str]]]:
+#: A row and the line of the file it is on.
+_Row = tuple[int, dict[str, str]]
+
+
+def _rows(text: str) -> tuple[list[str], list[_Row]]:
     reader = csv.DictReader(io.StringIO(text.lstrip("﻿")))
     header = [h.strip() for h in (reader.fieldnames or [])]
     rows = [
-        {(k or "").strip(): (v or "") for k, v in row.items()}
+        (reader.line_num, {(k or "").strip(): (v or "") for k, v in row.items()})
         for row in reader
         if any((v or "").strip() for v in row.values())
     ]
@@ -184,16 +194,24 @@ def parse_export(text: str, file_name: str, account: str | None = None) -> Parse
         )
     columns = set(header)
     if columns >= TRANSACTION_COLUMNS:
-        return _transactions(rows, account, as_of)
-    if columns >= HOLDING_COLUMNS:
-        return _holdings(rows, account, as_of)
-    raise ExportFormatError(f"{file_name}: not a holdings or transactions export")
+        out = _transactions(rows, account, as_of)
+    elif columns >= HOLDING_COLUMNS:
+        out = _holdings(rows, account, as_of)
+    else:
+        raise ExportFormatError(f"{file_name}: not a holdings or transactions export")
+    out.skipped = [f"{file_name}, {row}" for row in out.skipped]
+    return out
 
 
-def _transactions(rows: list[dict[str, str]], account: str, as_of: date | None) -> ParsedExport:
+def _unreadable(line: int, reason: Exception) -> str:
+    """Kept in the store, so what it quotes from the row is masked like a description."""
+    return f"line {line}: {clean_description(str(reason))}"
+
+
+def _transactions(rows: list[_Row], account: str, as_of: date | None) -> ParsedExport:
     out = ParsedExport(kind="transactions", account=account, as_of=as_of)
     seen: Counter[tuple[object, ...]] = Counter()
-    for line, row in enumerate(rows, start=2):
+    for line, row in rows:
         try:
             trade_date = _date(row["Transaction date"])
             if trade_date is None:
@@ -229,7 +247,7 @@ def _transactions(rows: list[dict[str, str]], account: str, as_of: date | None) 
                 activity=activity,
             )
         except (KeyError, ValueError) as exc:
-            out.warnings.append(f"line {line}: skipped ({exc})")
+            out.skipped.append(_unreadable(line, exc))
             continue
         if kind == "other":
             out.warnings.append(f"line {line}: unknown activity {activity!r}, kept as 'other'")
@@ -244,9 +262,9 @@ def _with_id(t: Transaction, occurrence: int) -> Transaction:
     return Transaction(**{**t.__dict__, "txn_id": _txn_id(t, occurrence)})
 
 
-def _holdings(rows: list[dict[str, str]], account: str, as_of: date | None) -> ParsedExport:
+def _holdings(rows: list[_Row], account: str, as_of: date | None) -> ParsedExport:
     out = ParsedExport(kind="holdings", account=account, as_of=as_of)
-    for line, row in enumerate(rows, start=2):
+    for line, row in rows:
         symbol = row["Symbol"].strip().upper()
         if not symbol:
             out.warnings.append(f"line {line}: no symbol, skipped")
@@ -270,5 +288,5 @@ def _holdings(rows: list[dict[str, str]], account: str, as_of: date | None) -> P
                 )
             )
         except ValueError as exc:
-            out.warnings.append(f"line {line}: skipped ({exc})")
+            out.skipped.append(_unreadable(line, exc))
     return out

@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from market_terminal.app import create_app
 from market_terminal.config import Settings
 from market_terminal.domain.models import Bar, FetchedSeries, Observation, SeriesDef
+from market_terminal.portfolio import csv_export
 from market_terminal.portfolio.csv_export import (
     ExportFormatError,
     account_and_date,
@@ -19,7 +20,7 @@ from market_terminal.portfolio.csv_export import (
     parse_export,
 )
 from market_terminal.portfolio.ledger import build_ledger
-from market_terminal.portfolio.models import Transaction
+from market_terminal.portfolio.models import Holding, Transaction, TxnKind
 from market_terminal.portfolio.service import guess_quote_symbol
 from tests.conftest import FIXTURES, FakeProvider
 
@@ -27,6 +28,8 @@ BROKER = FIXTURES / "broker"
 TXN_FILE = BROKER / "transaction_history_9999_31122026.csv"
 HOLD_FILE = BROKER / "account_details_9999_31122026.csv"
 SNAPSHOT = date(2026, 12, 31)
+TXN_HEADER = TXN_FILE.read_text().splitlines()[0]
+HOLD_HEADER = HOLD_FILE.read_text().splitlines()[0]
 
 
 def _txns() -> list[Transaction]:
@@ -99,6 +102,44 @@ def test_unknown_format_and_missing_account_are_errors() -> None:
     assert parse_export(TXN_FILE.read_text(), "export.csv", account="12345678").account == "5678"
 
 
+def test_rows_that_cannot_be_read_are_listed_with_their_line() -> None:
+    text = "\n".join(
+        [
+            TXN_HEADER,
+            "CONTRIBUTION,,2026-04-01,,CAD,Deposit,0,CAD,0,100",
+            "",  # an empty line still counts
+            "CONTRIBUTION,,2026-04-02,,CAD,Deposit,0,CAD,0,12x",
+            "CONTRIBUTION,,conf 123456789,,CAD,Deposit,0,CAD,0,100",
+        ]
+    )
+    parsed = parse_export(text, "transaction_history_9999_31122026.csv")
+    assert len(parsed.transactions) == 1 and parsed.warnings == []
+    assert parsed.skipped == [
+        "transaction_history_9999_31122026.csv, line 4: unreadable number '12x'",
+        "transaction_history_9999_31122026.csv, line 5: unrecognised date 'conf ****6789'",
+    ]
+
+
+def test_an_unreadable_holding_is_skipped_but_one_without_a_symbol_is_routine() -> None:
+    text = "\n".join(
+        [
+            HOLD_HEADER,
+            "CASH,,Cash,CAD,1,1,1,1,0,0,1",
+            "ACME,AAA,Equity,CAD,?,20,26,400,0,0,520",
+        ]
+    )
+    parsed = parse_export(text, "account_details_9999_31122026.csv")
+    assert parsed.warnings == ["line 2: no symbol, skipped"]
+    assert parsed.skipped == ["account_details_9999_31122026.csv, line 3: unreadable number '?'"]
+
+
+@pytest.mark.parametrize("amount", ["(500.00)", "($500.00)", "$(500.00)", "-500"])
+def test_accounting_notation_is_negative(amount: str) -> None:
+    text = f"{TXN_HEADER}\nWITHDRAWAL,,2026-04-01,,CAD,Withdrawal,0,CAD,0,{amount}\n"
+    (t,) = parse_export(text, "transaction_history_9999_31122026.csv").transactions
+    assert t.amount == -500
+
+
 def test_quote_symbol_guess() -> None:
     assert guess_quote_symbol("XIU", "CAD") == "XIU.TO"
     assert guess_quote_symbol("RCI.B", "CAD") == "RCI-B.TO"
@@ -166,6 +207,67 @@ def test_selling_more_than_the_history_shows_is_flagged() -> None:
     ledger = build_ledger("9999", [replace(sells[0], quantity=-50)])
     (closed,) = ledger.closed
     assert closed.symbol == "AAA" and closed.short
+
+
+def _trade(day: date, kind: TxnKind, quantity: float, amount: float, symbol: str = "AAA"):
+    return Transaction(
+        account="9999",
+        trade_date=day,
+        settle_date=None,
+        kind=kind,
+        symbol=symbol,
+        description="",
+        quantity=quantity,
+        price=None,
+        price_currency="CAD",
+        amount=amount,
+        currency="CAD",
+        activity=kind,
+        txn_id=f"{day}-{kind}-{symbol}-{quantity}",
+    )
+
+
+def _held(units: float, book: float, symbol: str = "AAA") -> Holding:
+    return Holding(symbol, "Acme", "Equity", "CAD", units, None, book, None, None)
+
+
+FIRST_BUY = _trade(date(2026, 6, 1), "buy", 10, -1000)
+SAME_DAY_BUY = _trade(SNAPSHOT, "buy", 5, -600)
+
+
+@pytest.mark.parametrize(
+    ("held", "late"),
+    [
+        (_held(10, 1000), True),  # exported before the trade
+        (_held(15, 1600), False),  # exported after it
+    ],
+)
+def test_a_trade_on_the_day_of_the_snapshot(held: Holding, late: bool) -> None:
+    ledger = build_ledger("9999", [FIRST_BUY, SAME_DAY_BUY], SNAPSHOT, [held])
+    (aaa,) = ledger.positions
+    assert (aaa.quantity, aaa.book_value) == (15, 1600)
+    assert ledger.gaps == [] and ledger.late == ({"AAA"} if late else frozenset())
+
+
+def test_a_symbol_bought_and_another_sold_later_on_the_day_of_the_snapshot() -> None:
+    txns = [
+        FIRST_BUY,
+        _trade(date(2026, 6, 1), "buy", 4, -400, "BBB"),
+        SAME_DAY_BUY,  # in the snapshot: each symbol is decided on its own
+        _trade(SNAPSHOT, "sell", -4, 500, "BBB"),
+        _trade(SNAPSHOT, "buy", 3, -90, "NEW"),
+    ]
+    ledger = build_ledger("9999", txns, SNAPSHOT, [_held(15, 1600), _held(4, 400, "BBB")])
+    assert {b.symbol: b.quantity for b in ledger.positions} == {"AAA": 15, "NEW": 3}
+    assert ledger.gaps == [] and ledger.late == {"BBB", "NEW"}
+    (bbb,) = ledger.closed
+    assert bbb.realized == 100 and ledger.totals.realized == 100
+
+
+def test_a_snapshot_that_matches_neither_way_keeps_its_gap() -> None:
+    ledger = build_ledger("9999", [FIRST_BUY, SAME_DAY_BUY], SNAPSHOT, [_held(40, 4000)])
+    assert ledger.positions[0].quantity == 40 and ledger.late == frozenset()
+    assert ledger.gaps[0].missing_quantity == 25
 
 
 # -- API -------------------------------------------------------------------------------
@@ -295,3 +397,161 @@ def test_import_folder(client: TestClient, tmp_path: Path) -> None:
     # Transactions first, then the holdings snapshot.
     assert [r["kind"] for r in results] == ["transactions", "holdings"]
     assert client.post("/api/portfolio/import-folder").json()[0]["duplicate"] is True
+
+
+def _send(client: TestClient, name: str, *lines: str) -> dict:
+    content = "\n".join(lines) + "\n"
+    response = client.post("/api/portfolio/import", json={"name": name, "content": content})
+    assert response.status_code == 200 and response.json()["error"] is None
+    return response.json()
+
+
+GOOD_ROW = "CONTRIBUTION,,2026-04-01,,CAD,Deposit,0,CAD,0,100"
+#: A date format the parser doesn't know (yet).
+BAD_ROW = "CONTRIBUTION,,2026/04/02,,CAD,Deposit,0,CAD,0,900"
+
+
+def _learn_the_date_format(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A later version of the parser that reads BAD_ROW."""
+    before = csv_export._date
+    monkeypatch.setattr(csv_export, "_date", lambda value: before(value.replace("/", "-")))
+
+
+def test_skipped_rows_are_reported_and_kept_with_their_account(client: TestClient) -> None:
+    name = "transaction_history_9999_31122026.csv"
+    first = _send(client, name, TXN_HEADER, GOOD_ROW, BAD_ROW)
+    assert first["rows"] == 1
+    assert first["skipped"] == [f"{name}, line 3: unrecognised date '2026/04/02'"]
+    _send(client, "transaction_history_8888_31122026.csv", TXN_HEADER, GOOD_ROW)
+    portfolio = "/api/portfolio"
+    assert client.get(portfolio, params={"account": "9999"}).json()["skipped"] == first["skipped"]
+    assert client.get(portfolio, params={"account": "8888"}).json()["skipped"] == []
+    # Nothing new to read: still the same file, still incomplete.
+    again = _send(client, name, TXN_HEADER, GOOD_ROW, BAD_ROW)
+    assert again["duplicate"] is True and again["skipped"] == first["skipped"]
+
+
+def test_skipped_rows_can_be_dismissed_until_there_are_new_ones(client: TestClient) -> None:
+    name = "transaction_history_9999_{}122026.csv"
+    _send(client, name.format("30"), TXN_HEADER, GOOD_ROW, BAD_ROW)
+    assert client.post("/api/portfolio/accounts/9999/dismiss-skipped").status_code == 204
+    assert client.get("/api/portfolio").json()["skipped"] == []
+    _send(client, name.format("30"), TXN_HEADER, GOOD_ROW, BAD_ROW)  # nothing new
+    assert client.get("/api/portfolio").json()["skipped"] == []
+    _send(client, name.format("31"), TXN_HEADER, BAD_ROW)
+    assert len(client.get("/api/portfolio").json()["skipped"]) == 1
+
+
+def test_reading_an_old_file_again_keeps_what_newer_ones_said(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    old = [TXN_HEADER, "ROYAL,RY,2024-04-01,,CAD,Buy,1,USD,100,-135", BAD_ROW]
+    _send(client, "transaction_history_9999_31122024.csv", *old)
+    new = "ROYAL,RY,2026-04-01,,CAD,Buy,1,CAD,150,-150"
+    _send(client, "transaction_history_9999_31122026.csv", TXN_HEADER, new)
+    _learn_the_date_format(monkeypatch)
+    assert _send(client, "transaction_history_9999_31122024.csv", *old)["added"] == 1
+    (setting,) = client.get("/api/portfolio/symbols").json()
+    assert (setting["quote_symbol"], setting["price_currency"]) == ("RY.TO", "CAD")
+
+
+def test_importing_again_picks_up_rows_a_newer_parser_can_read(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    name = "transaction_history_9999_31122026.csv"
+    _send(client, name, TXN_HEADER, GOOD_ROW, BAD_ROW)
+    _learn_the_date_format(monkeypatch)
+    again = _send(client, name, TXN_HEADER, GOOD_ROW, BAD_ROW)
+    assert (again["duplicate"], again["rows"], again["added"]) == (False, 2, 1)
+    body = client.get("/api/portfolio").json()
+    assert body["skipped"] == [] and body["totals"]["deposits"] == 1000
+    (stored,) = client.get("/api/portfolio/imports").json()
+    assert (stored["rows"], stored["added"]) == (2, 2)
+    assert _send(client, name, TXN_HEADER, GOOD_ROW, BAD_ROW)["duplicate"] is True
+
+
+def test_a_file_from_before_skipped_rows_were_kept_is_read_again(client: TestClient) -> None:
+    name = "transaction_history_9999_31122026.csv"
+    first = _send(client, name, TXN_HEADER, GOOD_ROW, BAD_ROW)
+    store = client.app.state.store  # type: ignore[attr-defined]
+    store._conn.execute("UPDATE import_files SET skipped = NULL")
+    assert client.get("/api/portfolio").json()["skipped"] == []
+    again = _send(client, name, TXN_HEADER, GOOD_ROW, BAD_ROW)
+    assert again["duplicate"] is True and again["skipped"] == first["skipped"]
+    assert client.get("/api/portfolio").json()["skipped"] == first["skipped"]
+
+
+HELD_ROW = "ACME,AAA,Equity,CAD,10,20,26,200,0,0,260"
+ODD_ROW = "BETA,BBB,Equity,CAD,~5,20,26,100,0,0,130"
+
+
+def _learn_the_number_format(monkeypatch: pytest.MonkeyPatch) -> None:
+    before = csv_export._num
+    monkeypatch.setattr(csv_export, "_num", lambda value: before(value.replace("~", "")))
+
+
+def test_a_holdings_file_is_read_again_under_its_first_name(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _send(client, "account_details_9999_31122026.csv", HOLD_HEADER, HELD_ROW, ODD_ROW)
+    # A copy whose name gives another date and account must not start a second snapshot.
+    copy = "account_details_7777_01022027.csv"
+    assert _send(client, copy, HOLD_HEADER, HELD_ROW, ODD_ROW)["duplicate"] is True
+    _learn_the_number_format(monkeypatch)
+    again = _send(client, copy, HOLD_HEADER, HELD_ROW, ODD_ROW)
+    assert (again["account"], again["as_of"]) == ("9999", "2026-12-31")
+    assert (again["duplicate"], again["added"]) == (False, 1)
+    body = client.get("/api/portfolio").json()
+    assert [a["account"] for a in body["accounts"]] == ["9999"]
+    assert body["snapshot_date"] == "2026-12-31" and body["skipped"] == []
+    assert {p["symbol"]: p["quantity"] for p in body["positions"]} == {"AAA": 10, "BBB": 5}
+
+
+def test_a_replaced_holdings_file_does_not_come_back(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    name = "account_details_9999_31122026.csv"
+    _send(client, name, HOLD_HEADER, HELD_ROW, ODD_ROW)
+    _send(client, name, HOLD_HEADER, HELD_ROW.replace(",10,", ",12,"))
+    _learn_the_number_format(monkeypatch)
+    assert _send(client, name, HOLD_HEADER, HELD_ROW, ODD_ROW)["duplicate"] is True
+    positions = client.get("/api/portfolio").json()["positions"]
+    assert {p["symbol"]: p["quantity"] for p in positions} == {"AAA": 12}
+
+
+def test_rows_missing_from_a_replaced_holdings_file_no_longer_matter(client: TestClient) -> None:
+    name = "account_details_9999_{}122026.csv"
+    _send(client, name.format("30"), HOLD_HEADER, HELD_ROW, ODD_ROW)
+    assert len(client.get("/api/portfolio").json()["skipped"]) == 1
+    _send(client, name.format("31"), HOLD_HEADER, HELD_ROW)
+    assert client.get("/api/portfolio").json()["skipped"] == []
+
+
+def test_a_newest_close_of_zero_does_not_value_a_holding_at_nothing(client: TestClient) -> None:
+    _send(client, "account_details_9999_31122026.csv", HOLD_HEADER, HELD_ROW)
+    store = client.app.state.store  # type: ignore[attr-defined]
+    store.add_series(SeriesDef("EQ:AAA.TO", "yfinance", "AAA.TO", "A", kind="bars", currency="CAD"))
+    days = [(date(2027, 1, 4), 20.0), (date(2027, 1, 5), 21.0), (date(2027, 1, 6), 0.0)]
+    bars = [Bar(d, v, v, v, v, v, 1) for d, v in days]
+    store.save("EQ:AAA.TO", FetchedSeries(bars=bars), "test", datetime.now(UTC))
+    (position,) = client.get("/api/portfolio").json()["positions"]
+    assert (position["price"], position["price_date"]) == (21, "2027-01-05")
+
+
+def test_every_transaction_is_listed_unless_a_limit_is_given(client: TestClient) -> None:
+    rows = [f"CONTRIBUTION,,2026-04-01,,CAD,Deposit,0,CAD,0,{n}" for n in range(1, 1006)]
+    _send(client, "transaction_history_9999_31122026.csv", TXN_HEADER, *rows)
+    url = "/api/portfolio/transactions"
+    assert len(client.get(url).json()) == 1005
+    assert len(client.get(url, params={"limit": 3}).json()) == 3
+
+
+def test_a_closed_position_without_a_setting_has_the_guessed_ticker(client: TestClient) -> None:
+    _send(
+        client,
+        "transaction_history_9999_31122026.csv",
+        TXN_HEADER,
+        "OLD DIST,OLD.A,2026-04-01,,CAD,Stock dividend,0,CAD,0,7",
+    )
+    (closed,) = client.get("/api/portfolio").json()["closed"]
+    assert (closed["quote_symbol"], closed["price_currency"]) == ("OLD-A.TO", "CAD")

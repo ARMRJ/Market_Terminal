@@ -2,12 +2,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PanelState } from '@/shell/tabsStore'
 import { getScreen } from '../registry'
 import './PortScreen'
 import type { Benchmark, Performance, Period } from './performance'
-import type { Portfolio } from './portfolio'
+import type { Portfolio, Position } from './portfolio'
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), PUT: vi.fn(), POST: vi.fn(), DELETE: vi.fn() }))
 const chart = vi.hoisted(() => ({ setPlot: vi.fn(), destroy: vi.fn() }))
@@ -111,7 +111,34 @@ const portfolio: Portfolio = {
   },
   unpriced: [],
   unrecognised: 0,
+  skipped: [],
 }
+
+const held: Position = {
+  symbol: 'AAA',
+  name: 'Acme',
+  asset_class: 'Equity',
+  quantity: 10,
+  avg_cost: 10,
+  book_value: 100,
+  quote_symbol: 'AAA.TO',
+  price_currency: 'CAD',
+  price: 11,
+  price_date: '2026-12-24',
+  price_source: 'quote',
+  fx: 1,
+  market_value: 110,
+  unrealized: 10,
+  unrealized_pct: 10,
+  day_change: null,
+  day_change_pct: null,
+  weight: 100,
+  income: 0,
+  realized: 0,
+  gap_quantity: null,
+}
+
+const openPanel = vi.fn()
 
 function Panel({ args: typed }: { args: string[] }) {
   const [state, setState] = useState<PanelState>({})
@@ -124,12 +151,12 @@ function Panel({ args: typed }: { args: string[] }) {
       setArgs={setArgs}
       state={state}
       setState={(patch) => setState((s) => ({ ...s, ...patch }))}
-      openPanel={() => {}}
+      openPanel={openPanel}
     />
   )
 }
 
-function show(perf: Performance, unknown = false) {
+function show(perf: Performance, unknown = false, page = 'PERF', shown = portfolio) {
   createTimeSeriesChart.mockReturnValue(chart)
   api.POST.mockResolvedValue({ error: {} })
   api.GET.mockImplementation(async (path: string) => {
@@ -137,12 +164,12 @@ function show(perf: Performance, unknown = false) {
     if (path === '/api/portfolio/benchmarks') return { data: [benchmark, other] }
     if (path === '/api/quotes')
       return { data: ['OLD.TO', 'XEQT.TO'].map((symbol) => ({ id: unknown ? null : 'x', symbol })) }
-    return { data: path === '/api/portfolio' ? portfolio : [] }
+    return { data: path === '/api/portfolio' ? shown : [] }
   })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
-      <Panel args={['PERF']} />
+      <Panel args={[page]} />
     </QueryClientProvider>,
   )
 }
@@ -218,6 +245,40 @@ describe('PORT PERFORMANCE', () => {
     expect(screen.queryByLabelText('Ticker 1')).toBeNull()
   })
 
+  it('marks the old figures after new weights are saved under the same name', async () => {
+    const changed = { ...benchmark, saved_at: '2026-12-27T12:00:00Z' }
+    api.PUT.mockResolvedValue({ data: changed })
+    show(performance)
+    await screen.findByText('Growth of 100')
+    expect(screen.queryByText('Calculating…')).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Change this benchmark' }))
+    let finish = (_: { data: Performance }) => {}
+    const slow = new Promise((resolve) => {
+      finish = resolve
+    })
+    api.GET.mockImplementation((path: string) =>
+      path === '/api/portfolio/benchmarks' ? Promise.resolve({ data: [changed, other] }) : slow,
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('Calculating…')).toBeTruthy()
+    expect(screen.getByText('Growth of 100').closest('[aria-busy="true"]')).toBeTruthy()
+    finish({ data: { ...performance, benchmark: changed } })
+    await waitFor(() => expect(screen.queryByText('Calculating…')).toBeNull())
+  })
+
+  it('uses the newer benchmark when another window has saved it again', async () => {
+    const changed = {
+      ...benchmark,
+      saved_at: '2026-12-27T12:00:00Z',
+      components: [{ symbol: 'VEQT.TO', weight: 100 }],
+    }
+    show({ ...performance, benchmark: changed }) // the list still has the old one
+    await screen.findByText('Growth of 100')
+    expect(screen.queryByText('Calculating…')).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Change this benchmark' }))
+    expect(screen.getByLabelText<HTMLInputElement>('Ticker 1').value).toBe('VEQT.TO')
+  })
+
   it('closes the editor as soon as a benchmark is saved', async () => {
     const mine = { ...other, name: 'Mine' }
     api.PUT.mockResolvedValue({ data: mine })
@@ -268,5 +329,150 @@ describe('PORT PERFORMANCE', () => {
       },
     })
     expect(screen.queryByLabelText('Benchmark name')).toBeNull()
+  })
+})
+
+describe('PORT tickers', () => {
+  // jsdom has no layout, and the grid only draws the columns that fit its width.
+  const wide = document.createElement('style')
+  wide.textContent = '[class*="viewport"] { width: 3000px !important }'
+  beforeEach(() => document.head.append(wide))
+  afterEach(() => wide.remove())
+
+  const cell = async (name: string) => {
+    const row = await screen.findByText(name)
+    await waitFor(() =>
+      expect(document.querySelector('[col-id="quote_symbol"].ag-cell')).toBeTruthy(),
+    )
+    return { row, ticker: document.querySelector('[col-id="quote_symbol"].ag-cell') as HTMLElement }
+  }
+  const edit = async (ticker: HTMLElement, text: string) => {
+    await userEvent.dblClick(ticker)
+    const input = await waitFor(() => {
+      const found = ticker.querySelector('input')
+      if (!found) throw new Error('not editing')
+      return found
+    })
+    await userEvent.clear(input)
+    await userEvent.type(input, `${text}{Enter}`)
+  }
+
+  it('keeps the ticker when it is cleared, so a click still opens G with it', async () => {
+    show(performance, false, 'POS', { ...portfolio, positions: [held] })
+    const { row, ticker } = await cell('AAA')
+    await edit(ticker, ' ')
+    expect(ticker.textContent).toBe('AAA.TO')
+    ticker.focus()
+    await userEvent.keyboard('{Delete}')
+    expect(ticker.textContent).toBe('AAA.TO')
+    expect(api.PUT).not.toHaveBeenCalled()
+    await userEvent.click(row)
+    expect(openPanel).toHaveBeenCalledExactlyOnceWith('G', ['AAA.TO'])
+  })
+
+  it('opens nothing for a position without a ticker', async () => {
+    show(performance, false, 'POS', { ...portfolio, positions: [{ ...held, quote_symbol: '' }] })
+    await userEvent.click((await cell('AAA')).row)
+    expect(openPanel).not.toHaveBeenCalled()
+  })
+
+  it('keeps a closed position its ticker, trims a new one, and says when it is not saved', async () => {
+    api.PUT.mockResolvedValue({ error: {} })
+    show(performance, false, 'CLOSED')
+    const { ticker } = await cell('OLD')
+    await edit(ticker, '')
+    expect(ticker.textContent).toBe('OLD.TO')
+    expect(api.PUT).not.toHaveBeenCalled()
+    await edit(ticker, ' OLD.NE ')
+    expect(api.PUT).toHaveBeenCalledWith('/api/portfolio/symbols/{symbol}', {
+      params: { path: { symbol: 'OLD' } },
+      body: { quote_symbol: 'OLD.NE', price_currency: 'CAD' },
+    })
+    expect(
+      await screen.findByText('OLD: ticker OLD.NE was not saved. Could not save the ticker'),
+    ).toBeTruthy()
+    // The stored ticker is back, so the same one can be tried again.
+    await waitFor(() => expect(ticker.textContent).toBe('OLD.TO'))
+    api.PUT.mockResolvedValue({ data: {} })
+    await edit(ticker, 'OLD.NE')
+    expect(api.PUT).toHaveBeenCalledTimes(2)
+    await waitFor(() => expect(screen.queryByText(/was not saved/)).toBeNull())
+  })
+})
+
+describe('PORT accounts and imports', () => {
+  const second = { ...account, account: '8888', name: 'Second' }
+  const two = { ...portfolio, accounts: [account, second] }
+
+  it('drops a half-typed name when another account is picked', async () => {
+    show(performance, false, 'CLOSED', two)
+    await userEvent.click(await screen.findByTitle(/^Rename the account/))
+    await userEvent.type(screen.getByLabelText('Account name'), ' changed')
+    const answer = api.GET.getMockImplementation()
+    api.GET.mockImplementation((path: string, options: unknown) =>
+      path === '/api/portfolio'
+        ? Promise.resolve({ data: { ...two, account: second } })
+        : answer?.(path, options),
+    )
+    await userEvent.selectOptions(screen.getByLabelText('Account'), '8888')
+    expect((await screen.findByTitle(/^Rename the account/)).textContent).toContain('Second')
+    expect(screen.queryByLabelText('Account name')).toBeNull()
+    await userEvent.click(screen.getByTitle(/^Rename the account/))
+    expect(screen.getByLabelText<HTMLInputElement>('Account name').value).toBe('Second')
+  })
+
+  it('says when a name is not saved, and keeps what was typed', async () => {
+    api.PUT.mockResolvedValue({ error: {} })
+    show(performance, false, 'CLOSED')
+    await userEvent.click(await screen.findByTitle(/^Rename the account/))
+    await userEvent.type(screen.getByLabelText('Account name'), ' two')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('Could not save the account')).toBeTruthy()
+    expect(screen.getByLabelText<HTMLInputElement>('Account name').value).toBe('Test two')
+    api.PUT.mockResolvedValue({ data: account })
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(screen.queryByLabelText('Account name')).toBeNull())
+    expect(screen.queryByText('Could not save the account')).toBeNull()
+  })
+
+  it('lists the rows that could not be read, on every page', async () => {
+    const skipped = ['f.csv, line 3: bad date', 'f.csv, line 9: no amount']
+    show(performance, false, 'POS', { ...portfolio, skipped })
+    for (const page of ['Positions', 'Performance', 'Transactions']) {
+      await userEvent.click(await screen.findByRole('button', { name: page }))
+      expect(screen.getByText(/^2 rows of the imported files couldn't be read/)).toBeTruthy()
+      expect(screen.getByText('f.csv, line 9: no amount')).toBeTruthy()
+    }
+  })
+
+  it('hides those rows once they are dealt with, and says when that fails', async () => {
+    show(performance, false, 'CLOSED', { ...portfolio, skipped: ['f.csv, line 3: bad date'] })
+    const done = await screen.findByRole('button', { name: "I've dealt with these", hidden: true })
+    await userEvent.click(done)
+    expect(await screen.findByText('Could not dismiss them')).toBeTruthy()
+    api.POST.mockResolvedValue({})
+    const answer = api.GET.getMockImplementation()
+    api.GET.mockImplementation((path: string) =>
+      path === '/api/portfolio' ? Promise.resolve({ data: portfolio }) : answer?.(path),
+    )
+    await userEvent.click(done)
+    expect(api.POST).toHaveBeenLastCalledWith('/api/portfolio/accounts/{account}/dismiss-skipped', {
+      params: { path: { account: '9999' } },
+    })
+    await waitFor(() => expect(screen.queryByText('f.csv, line 3: bad date')).toBeNull())
+  })
+
+  it('says when transactions could not be loaded, instead of an empty grid', async () => {
+    show(performance, false, 'CLOSED')
+    await screen.findByText('OLD')
+    const answer = api.GET.getMockImplementation()
+    api.GET.mockImplementation((path: string, options: unknown) =>
+      path === '/api/portfolio/transactions'
+        ? Promise.resolve({ error: {} })
+        : answer?.(path, options),
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Transactions' }))
+    expect(await screen.findByText('Could not load transactions')).toBeTruthy()
+    expect(document.querySelector('.ag-root')).toBeNull()
   })
 })

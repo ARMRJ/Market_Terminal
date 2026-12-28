@@ -449,10 +449,19 @@ export function PerformancePage({
     [perf, period, palette],
   )
   const list = benchmarks.data ?? []
-  const current = list.find((b) => b.name.toLowerCase() === saved.toLowerCase()) ?? null
+  const listed = list.find((b) => b.name.toLowerCase() === saved.toLowerCase()) ?? null
+  const measured = perf?.benchmark
+  // Another window may have saved it again since the list was read.
+  const newer =
+    listed &&
+    measured?.name === listed.name &&
+    Date.parse(measured.saved_at) > Date.parse(listed.saved_at)
+  const current = newer ? measured : listed
   const error = query.error ?? benchmarks.error
   const ready = perf !== undefined && perf.blocked.length === 0
-  const stale = query.isPlaceholderData
+  // Saved again under the same name: these figures are still those of the earlier weights.
+  const outdated = Boolean(measured && current && measured.saved_at !== current.saved_at)
+  const stale = query.isPlaceholderData || outdated
 
   return (
     <div className="flex h-full flex-col overflow-auto">
@@ -475,7 +484,7 @@ export function PerformancePage({
           }}
           onEdit={setEditing}
         />
-        {stale && <span className="text-2xs text-warn">Calculating…</span>}
+        {stale && !error && <span className="text-2xs text-warn">Calculating…</span>}
       </div>
       {editing !== 'no' && (
         <BenchmarkEditor
@@ -494,7 +503,7 @@ export function PerformancePage({
       {ready && <Status perf={perf} adding={query.adding} addErrors={query.addErrors} />}
       {ready && !period && <p className="m-auto text-fg-subtle">Not enough history yet.</p>}
       {ready && period && plot && (
-        // The old benchmark's figures stay up, dimmed, until the new ones arrive.
+        // The old figures stay up, dimmed, until the new ones arrive.
         <div aria-busy={stale} className={cn('shrink-0', stale && 'opacity-40')}>
           <Section title="Returns" note="Click a period to see it below">
             <ReturnTable perf={perf} selected={period.period} onSelect={setPeriod} />

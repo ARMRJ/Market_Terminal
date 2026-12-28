@@ -24,3 +24,7 @@ The user's broker (an RRSP account, CAD) exports two CSV files: holdings (one ro
 - Cash balance is not shown: the holdings export doesn't include it and the history is incomplete.
 - Splits on imported trades are handled since ADR 0010. Ticker changes are still open (see claude.md open questions).
 - Adding a broker means a new parser module producing the same models; the store and ledger don't change.
+
+## Changed 2026-12-27
+- **Unreadable rows are kept with their file** and shown on every PORT page until the file is read in full or the user dismisses them. A file seen before is read again if it had such rows, or was imported before they were recorded; only rows not stored yet are added.
+- **Trades on the snapshot's own day** count as later than it when the snapshot's units only match the history without them. All of a symbol's rows that day are taken together: if the export fell between two of them, the difference stays a gap until a newer holdings export.

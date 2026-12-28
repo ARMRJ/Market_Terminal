@@ -8,6 +8,7 @@ import {
   type Portfolio,
   type Position,
   pageOf,
+  readTicker,
   symbolsToWatch,
 } from './portfolio'
 
@@ -99,9 +100,40 @@ describe('labels', () => {
       duplicate: false,
       error: null,
       warnings: [],
+      skipped: [],
     }
     expect(describeImport(base)).toBe('f.csv: 4 of 10 transactions new')
     expect(describeImport({ ...base, duplicate: true })).toBe('f.csv: already imported')
     expect(describeImport({ ...base, error: 'bad' })).toBe('f.csv: bad')
   })
+  it('says which rows of an import could not be read, and why', () => {
+    const base = {
+      name: 'f.csv',
+      kind: 'transactions',
+      account: '9999',
+      as_of: null,
+      rows: 10,
+      added: 4,
+      duplicate: false,
+      error: null,
+      warnings: [],
+      skipped: ['f.csv, line 3: bad date'],
+    }
+    expect(describeImport(base)).toBe(
+      'f.csv: 4 of 10 transactions new. 1 row could not be read: line 3: bad date',
+    )
+    expect(describeImport({ ...base, duplicate: true })).toBe(
+      'f.csv: already imported. 1 row could not be read: line 3: bad date',
+    )
+    const skipped = [3, 4, 5, 6, 7, 8, 9].map((n) => `f.csv, line ${n}: bad`)
+    expect(describeImport({ ...base, error: 'Nothing to import.', skipped })).toBe(
+      'f.csv: Nothing to import. 7 rows could not be read: line 3: bad; line 4: bad; line 5: bad; line 6: bad; line 7: bad; and 2 more',
+    )
+  })
+})
+
+it('keeps the old ticker when an edit is left blank', () => {
+  expect(readTicker(' ABC.NE ', 'ABC.TO')).toBe('ABC.NE')
+  expect(readTicker('  ', 'ABC.TO')).toBe('ABC.TO')
+  expect(readTicker(null, 'ABC.TO')).toBe('ABC.TO')
 })

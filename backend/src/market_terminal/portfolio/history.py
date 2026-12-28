@@ -47,7 +47,7 @@ _EXTERNAL = frozenset({"deposit", "withdrawal"})
 class Quotes:
     """Market data for one symbol, oldest first."""
 
-    #: Split-adjusted closes, in the price's currency.
+    #: Split-adjusted closes, in the price's currency, all above zero (see market.py).
     closes: Sequence[Observation] = ()
     #: Account currency per unit of the price's currency. None: same currency.
     fx: Sequence[Observation] | None = None
@@ -147,7 +147,7 @@ class _Marker:
         close = self._close.at(day)
         fx = self._fx.at(day) if self._fx is not None else 1.0
         trade = self._trade.at(day)
-        if close is not None and close > 0 and fx is not None:
+        if close is not None and fx is not None:
             return _Mark(close * fx, close, fx)
         return _Mark(trade) if trade is not None else None
 

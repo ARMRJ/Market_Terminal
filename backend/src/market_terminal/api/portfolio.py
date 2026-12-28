@@ -125,6 +125,9 @@ class Portfolio(BaseModel):
     unpriced: list[str]
     #: Rows the importer didn't recognise: kept, but not counted in positions.
     unrecognised: int
+    #: Rows of this account's files that couldn't be read and are missing from everything
+    #: here, each with its file and line.
+    skipped: list[str]
 
 
 class TransactionOut(BaseModel):
@@ -161,6 +164,8 @@ class ImportOut(BaseModel):
     duplicate: bool
     error: str | None
     warnings: list[str]
+    #: Rows of this file that couldn't be read, each with the file and line.
+    skipped: list[str]
 
 
 class ImportFileOut(BaseModel):
@@ -238,11 +243,13 @@ def get_portfolio(
             ),
             unpriced=[],
             unrecognised=0,
+            skipped=[],
         )
     v = service.value_account(store, chosen)
     ledger = v.ledger
     t = ledger.totals
-    tickers = store.symbol_settings()
+    settings = store.symbol_settings()
+    priced_by = {b.symbol: service.pricing(settings, b.symbol, v.currency) for b in ledger.closed}
     return Portfolio(
         accounts=[_account(a) for a in accounts],
         account=next(_account(a) for a in accounts if a.account == chosen),
@@ -254,10 +261,8 @@ def get_portfolio(
         closed=[
             ClosedPosition(
                 symbol=b.symbol,
-                quote_symbol=tickers[b.symbol].quote_symbol if b.symbol in tickers else "",
-                price_currency=(
-                    tickers[b.symbol].price_currency if b.symbol in tickers else v.currency
-                ),
+                quote_symbol=priced_by[b.symbol].quote_symbol,
+                price_currency=priced_by[b.symbol].price_currency,
                 realized=b.realized,
                 income=b.income,
                 last_trade=b.last_trade,
@@ -291,6 +296,7 @@ def get_portfolio(
         ),
         unpriced=v.unpriced,
         unrecognised=v.unrecognised,
+        skipped=store.skipped_rows(chosen),
     )
 
 
@@ -299,9 +305,9 @@ def list_transactions(
     store: StoreDep,
     account: Annotated[str | None, Query(max_length=20)] = None,
     symbol: Annotated[str | None, Query(max_length=20)] = None,
-    limit: Annotated[int, Query(ge=1, le=10_000)] = 1000,
+    limit: Annotated[int | None, Query(ge=1)] = None,
 ) -> list[TransactionOut]:
-    """Imported transactions, newest first."""
+    """Imported transactions, newest first; all of them unless `limit` is given."""
     txns = store.transactions(account)
     if symbol:
         txns = [t for t in txns if t.symbol == symbol.upper()]
@@ -327,8 +333,8 @@ def list_transactions(
 
 @router.post("/import")
 def import_file(body: Upload, store: StoreDep, request: Request) -> ImportOut:
-    """Import one broker export (CSV text). Re-importing is safe: the same file is skipped
-    and overlapping rows are added once. Errors come back in `error`, not as a status."""
+    """Import one broker export (CSV text). Re-importing is safe: the same file adds
+    nothing and overlapping rows are added once. Errors come back in `error`, not as a status."""
     settings = _settings(request)
     result = service.import_bytes(
         store, settings.import_archive_dir, body.name, body.content.encode(), body.account
@@ -358,6 +364,12 @@ def list_imports(store: StoreDep) -> list[ImportFileOut]:
         )
         for f in store.import_files()
     ]
+
+
+@router.post("/accounts/{account}/dismiss-skipped", status_code=204)
+def dismiss_skipped(account: AccountId, store: StoreDep) -> None:
+    """Stop reporting the rows that couldn't be read so far: the user has dealt with them."""
+    store.dismiss_skipped(account)
 
 
 @router.put("/accounts/{account}", responses={404: {"description": "No such account"}})

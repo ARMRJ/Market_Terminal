@@ -8,18 +8,17 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
-from market_terminal.domain.adjust import payouts
-from market_terminal.domain.models import Bar, Observation, SeriesDef
 from market_terminal.portfolio import performance as perf
-from market_terminal.portfolio.benchmark import Benchmark, Prices, benchmark_levels
+from market_terminal.portfolio.benchmark import Benchmark, benchmark_levels
 from market_terminal.portfolio.csv_export import record_units
-from market_terminal.portfolio.history import SETTLING, History, Quotes, build_history
+from market_terminal.portfolio.history import SETTLING, History, build_history
 from market_terminal.portfolio.ledger import EPS, Ledger
+from market_terminal.portfolio.market import Market, Rates, market
 from market_terminal.portfolio.models import UNIT_KINDS, Transaction
 from market_terminal.portfolio.price_checks import price_problems, trade_problems
-from market_terminal.portfolio.service import load_ledger
+from market_terminal.portfolio.service import load_ledger, pricing
 from market_terminal.portfolio.splits import factor
-from market_terminal.store import AmbiguousSymbolError, SeriesStore
+from market_terminal.store import SeriesStore
 
 #: Share of all deposits that is too small to matter in a check.
 SMALL = 0.01
@@ -49,77 +48,6 @@ class Report:
     symbols: list[str] = field(default_factory=list)
     #: Those that price holdings, past and present. The history is checked with their splits.
     holding_symbols: list[str] = field(default_factory=list)
-
-
-def _find(store: SeriesStore, query: str) -> SeriesDef | None:
-    try:
-        return store.resolve(query)
-    except AmbiguousSymbolError:
-        return None
-
-
-class _Rates:
-    """Exchange rates into the account currency, each read once."""
-
-    def __init__(self, store: SeriesStore, currency: str) -> None:
-        self._store = store
-        self._currency = currency
-        self._rates: dict[str, list[Observation]] = {}
-        self.needed: set[str] = set()
-
-    def into(self, currency: str) -> list[Observation] | None:
-        """None if it is the account currency; empty if we have no rate."""
-        if not currency or currency == self._currency:
-            return None
-        self.needed.add(f"{currency}{self._currency}")
-        if currency not in self._rates:
-            self._rates[currency] = self._read(currency)
-        return self._rates[currency]
-
-    def _read(self, currency: str) -> list[Observation]:
-        for query, inverse in (
-            (f"FX:{currency}{self._currency}", False),
-            (f"FX:{self._currency}{currency}", True),
-        ):
-            series = _find(self._store, query)
-            if series is None:
-                continue
-            if series.kind == "bars":
-                rows = [Observation(b.date, b.close) for b in self._store.bars(series.series_id)]
-            else:
-                rows = self._store.observations(series.series_id)
-            if rows:
-                return [
-                    Observation(o.date, 1 / o.value if inverse else o.value)
-                    for o in rows
-                    if o.value > 0
-                ]
-        return []
-
-
-@dataclass
-class _Market:
-    """Stored data of one ticker."""
-
-    series: SeriesDef | None
-    bars: list[Bar]
-    quotes: Quotes
-
-
-def _market(store: SeriesStore, ticker: str, rates: _Rates) -> _Market:
-    series = _find(store, ticker)
-    if series is None:
-        return _Market(None, [], Quotes())
-    bars = store.bars(series.series_id)
-    return _Market(
-        series,
-        bars,
-        Quotes(
-            closes=[Observation(b.date, b.close) for b in bars],
-            fx=rates.into(series.currency),
-            payouts=payouts(bars, store.actions(series.series_id)),
-        ),
-    )
 
 
 # -- can the history be trusted? -----------------------------------------------------------
@@ -165,8 +93,9 @@ def _blocked(ledger: Ledger, txns: Sequence[Transaction], history: History) -> l
         names = ", ".join(g.symbol for g in ledger.gaps)
         # Trades between the two exports explain a gap only if nothing came after them and
         # there was cash to pay for them.
+        traded_since = ledger.late or any(t.trade_date > snapshot for t in txns)
         cost = sum(g.snapshot_book - g.history_book for g in ledger.gaps)
-        if any(t.trade_date > snapshot for t in txns) or cost > history.days[-1].cash + small:
+        if traded_since or cost > history.days[-1].cash + small:
             out.append(f"Transactions are missing for {names}")
     return out
 
@@ -210,7 +139,7 @@ def _held_from_to(history: History, symbol: str, end: date) -> tuple[date, date]
 
 
 def _price_notes(
-    symbol: str, market: _Market, trades: list[Transaction], held: tuple[date, date], ticker: str
+    symbol: str, market: Market, trades: list[Transaction], held: tuple[date, date], ticker: str
 ) -> list[str]:
     name = symbol if ticker == symbol else f"{symbol} ({ticker})"
     found = price_problems(market.bars, *held)
@@ -226,20 +155,20 @@ def performance_report(
 ) -> Report:
     ledger, txns = load_ledger(store, account)
     out = Report(currency)
-    rates = _Rates(store, currency)
+    rates = Rates(store, currency)
     settings = store.symbol_settings()
     trades: dict[str, list[Transaction]] = defaultdict(list)
     for t in txns:
         if t.symbol and t.kind in UNIT_KINDS:
             trades[t.symbol].append(t)
-    tickers = {s: settings[s].quote_symbol if s in settings else s for s in trades}
-    markets = {s: _market(store, ticker, rates) for s, ticker in tickers.items()}
+    priced_by = {s: pricing(settings, s, currency) for s in trades}
+    tickers = {s: p.quote_symbol for s, p in priced_by.items()}
+    markets = {s: market(store, ticker, rates) for s, ticker in tickers.items()}
     parts = [
-        (c, _market(store, c.symbol, rates)) for c in (benchmark.components if benchmark else ())
+        (c, market(store, c.symbol, rates)) for c in (benchmark.components if benchmark else ())
     ]
-    for symbol in trades:  # the rate is needed before the ticker itself is known
-        if symbol in settings:
-            rates.into(settings[symbol].price_currency)
+    for p in priced_by.values():  # the rate is needed before the ticker itself is known
+        rates.into(p.price_currency)
     out.symbols = sorted({*tickers.values(), *(c.symbol for c, _ in parts), *rates.needed})
     out.holding_symbols = sorted(set(tickers.values()))
     if not txns:
@@ -294,13 +223,7 @@ def performance_report(
     first = out.levels[0].date
     if benchmark:
         out.benchmark_levels = benchmark_levels(
-            [
-                (
-                    c,
-                    Prices([Observation(b.date, b.adj_close) for b in m.bars], m.quotes.fx),
-                )
-                for c, m in parts
-            ],
+            [(c, m.total_return) for c, m in parts],
             benchmark.rebalance,
             [x.date for x in out.levels],
         )

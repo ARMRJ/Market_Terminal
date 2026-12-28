@@ -24,6 +24,10 @@ class ImportFile:
     rows: int
     added: int
     imported_at: datetime
+    #: Rows that couldn't be read. None: imported before this was recorded.
+    skipped: list[str] | None = None
+    #: The user has dealt with those rows.
+    dismissed: bool = False
 
 
 @dataclass(frozen=True)
@@ -49,7 +53,9 @@ _TXN_COLUMNS = (
 
 
 def _import_file(r: tuple) -> ImportFile:
-    return ImportFile(r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7].replace(tzinfo=UTC))
+    skipped = json.loads(r[8]) if r[8] is not None else None
+    imported_at = r[7].replace(tzinfo=UTC)
+    return ImportFile(r[0], r[1], r[2], r[3], r[4], r[5], r[6], imported_at, skipped, bool(r[9]))
 
 
 class PortfolioQueries:
@@ -75,7 +81,7 @@ class PortfolioQueries:
     def record_import(self, f: ImportFile) -> None:
         with self._lock:
             self._conn.execute(
-                "INSERT OR REPLACE INTO import_files VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT OR REPLACE INTO import_files VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [
                     f.file_id,
                     f.account,
@@ -85,7 +91,31 @@ class PortfolioQueries:
                     f.rows,
                     f.added,
                     f.imported_at.astimezone(UTC).replace(tzinfo=None),
+                    None if f.skipped is None else json.dumps(f.skipped),
+                    f.dismissed,
                 ],
+            )
+
+    def skipped_rows(self, account: str) -> list[str]:
+        """Rows of the account's files that couldn't be read. Exports overlap, so a row can be
+        listed once for each file it is in. Of the holdings, only the file in use counts, and
+        nothing the user has dismissed."""
+        files = [f for f in self.import_files() if f.account == account]  # newest first
+        holdings = [f for f in files if f.kind == "holdings" and f.as_of]
+        in_use = max(holdings, key=lambda f: f.as_of or date.min, default=None)
+        return [
+            row
+            for f in files
+            if not f.dismissed
+            and (f.kind != "holdings" or f is in_use)  # the first of several for the same date
+            for row in f.skipped or ()
+        ]
+
+    def dismiss_skipped(self, account: str) -> None:
+        with self._lock:
+            self._conn.execute(
+                "UPDATE import_files SET dismissed = true WHERE account = ? AND skipped != '[]'",
+                [account],
             )
 
     # -- transactions -----------------------------------------------------------------
@@ -196,7 +226,10 @@ class PortfolioQueries:
             ).fetchone()
             if not row or row[0] is None:
                 return None
-            as_of = row[0]
+        return row[0], self.holdings_on(account, row[0])
+
+    def holdings_on(self, account: str, as_of: date) -> list[Holding]:
+        with self._lock:
             rows = self._conn.execute(
                 """
                 SELECT symbol, name, asset_class, currency, quantity, avg_cost, book_value,
@@ -205,7 +238,7 @@ class PortfolioQueries:
                 """,
                 [account, as_of],
             ).fetchall()
-        return as_of, [Holding(*r) for r in rows]
+        return [Holding(*r) for r in rows]
 
     # -- accounts ---------------------------------------------------------------------
 

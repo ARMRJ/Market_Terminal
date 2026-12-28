@@ -61,7 +61,7 @@ def _slot(day: date, rebalance: Rebalance) -> tuple[int, int]:
 
 @dataclass(frozen=True)
 class Prices:
-    #: Dividend-adjusted closes, oldest first.
+    #: Dividend-adjusted closes, oldest first, all above zero.
     closes: Sequence[Observation]
     #: Account currency per unit of the price's currency. None: same currency.
     fx: Sequence[Observation] | None = None

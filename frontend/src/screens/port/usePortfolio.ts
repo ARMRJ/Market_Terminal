@@ -86,7 +86,10 @@ export function useSetQuoteSymbol() {
       })
       if (error) throw new Error(errorMessage(error, 'Could not save the ticker'))
     },
-    onSettled: refresh,
+    // Not waited for: recalculating takes a moment, and a failure must show before that.
+    onSettled: () => {
+      void refresh()
+    },
   })
 }
 
@@ -100,6 +103,22 @@ export function useUpdateAccount() {
       })
       if (error) throw new Error(errorMessage(error, 'Could not save the account'))
     },
-    onSettled: refresh,
+    // Not waited for: recalculating takes a moment, and a failure must show before that.
+    onSettled: () => {
+      void refresh()
+    },
+  })
+}
+
+export function useDismissSkipped() {
+  const refresh = useRefreshAfter()
+  return useMutation({
+    mutationFn: async (account: string) => {
+      const { error } = await api.POST('/api/portfolio/accounts/{account}/dismiss-skipped', {
+        params: { path: { account } },
+      })
+      if (error) throw new Error(errorMessage(error, 'Could not dismiss them'))
+    },
+    onSuccess: refresh,
   })
 }

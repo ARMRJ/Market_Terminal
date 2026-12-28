@@ -20,6 +20,7 @@ from market_terminal.portfolio.benchmark import Component, Prices, benchmark_lev
 from market_terminal.portfolio.csv_export import record_units
 from market_terminal.portfolio.history import ACCOUNT, History, Quotes, build_history
 from market_terminal.portfolio.ledger import build_ledger
+from market_terminal.portfolio.market import Rates, market
 from market_terminal.portfolio.models import Holding, Transaction, TxnKind
 from market_terminal.portfolio.performance import (
     Level,
@@ -1000,3 +1001,99 @@ def test_the_days_change_includes_the_currency(client: TestClient) -> None:
     (position,) = client.get("/api/portfolio").json()["positions"]
     assert position["day_change"] == pytest.approx(100)
     assert position["day_change_pct"] == pytest.approx((1.5 / 1.4 - 1) * 100)
+
+
+def test_units_only_received_as_a_stock_dividend_have_one_ticker(client: TestClient) -> None:
+    """No setting is stored for NEW: every page must make the same guess, NEW.TO."""
+    _ready(client)
+    row = "NEWCO SPINOFF,NEW,2026-06-02,2026-06-02,CAD,Stock dividend,4,CAD,0,0\n"
+    _import(client, "transaction_history_9999_01072026.csv", HEADER + row)
+    _prices(client, "NEW", [(d(n), 900) for n in range(1, 9)])  # another company
+    _prices(client, "NEW.TO", [(d(n), 5) for n in range(1, 9)], TWO_FOR_ONE)
+    positions = {p["symbol"]: p for p in client.get("/api/portfolio").json()["positions"]}
+    new = positions["NEW"]
+    assert (new["quote_symbol"], new["price_currency"]) == ("NEW.TO", "CAD")
+    assert new["quantity"] == 8 and new["market_value"] == 40  # its split counts too
+    body = client.get("/api/portfolio/performance").json()
+    assert body["blocked"] == [] and body["holding_symbols"] == ["AAA.TO", "NEW.TO"]
+    assert body["periods"][0]["end_value"] == pytest.approx(1610 + 40)
+
+
+# -- trades on the day of the holdings export
+
+BUY_ON_THE_5TH = "ACME ETF,AAA,2026-06-05,2026-06-08,CAD,BUY,2,CAD,101,-202\n"
+NEW_ON_THE_5TH = "NEWCO,NEW,2026-06-05,2026-06-08,CAD,BUY,3,CAD,20,-60\n"
+
+
+@pytest.mark.parametrize("held", ["10,100,101,1000,1010", "12,100.17,101,1202,1212"])
+def test_a_trade_on_the_day_of_the_export_does_not_block(client: TestClient, held: str) -> None:
+    """Exported before or after the trades of that day; NEW is listed only after."""
+    _ready(client)
+    _import(client, "transaction_history_9999_01072026.csv", HEADER + BUY_ON_THE_5TH)
+    _import(
+        client,
+        "account_details_9999_05062026.csv",
+        f"{HOLDINGS}ACME ETF,AAA,Equity,CAD,{held}\n",
+    )
+    _import(client, "transaction_history_9999_02072026.csv", HEADER + NEW_ON_THE_5TH)
+    body = client.get("/api/portfolio").json()
+    assert body["gaps"] == []
+    assert {p["symbol"]: p["quantity"] for p in body["positions"]} == {"AAA": 12, "NEW": 3}
+    performance = client.get("/api/portfolio/performance").json()
+    assert performance["blocked"] == [] and performance["end"] == "2026-06-08"
+    assert performance["end_reason"] is None
+
+
+@pytest.mark.parametrize(
+    ("exported", "held", "rows", "units"),
+    [
+        # Bought after the split, on the day of the export and after it.
+        (d(5), 20, "ACME ETF,AAA,2026-06-05,2026-06-08,CAD,BUY,2,CAD,50,-100\n", 22),
+        # The broker's own row for the split came later that day...
+        (d(5), 10, "ACME ETF,AAA,2026-06-05,2026-06-05,CAD,Stock dividend,10,CAD,0,0\n", 20),
+        # ...or earlier.
+        (d(5), 20, "ACME ETF,AAA,2026-06-05,2026-06-05,CAD,Stock dividend,10,CAD,0,0\n", 20),
+        # Exported on the ex-date before the broker changed the units, then bought more.
+        (d(3), 10, "ACME ETF,AAA,2026-06-03,2026-06-04,CAD,BUY,2,CAD,50,-100\n", 22),
+        (d(3), 20, "ACME ETF,AAA,2026-06-03,2026-06-04,CAD,BUY,2,CAD,50,-100\n", 22),
+        (d(3), 22, "ACME ETF,AAA,2026-06-03,2026-06-04,CAD,BUY,2,CAD,50,-100\n", 22),
+    ],
+)
+def test_a_split_around_the_day_of_the_export(
+    client: TestClient, exported: date, held: int, rows: str, units: int
+) -> None:
+    opening = "".join(ROWS.splitlines(keepends=True)[1:])
+    _import(client, "transaction_history_9999_30062026.csv", HEADER + rows + opening)
+    _prices(client, "AAA.TO", [(d(n), 50) for n in range(1, 9)], TWO_FOR_ONE)
+    row = f"ACME ETF,AAA,Equity,CAD,{held},50,50,1000,1000\n"
+    _import(client, f"account_details_9999_{exported:%d%m%Y}.csv", HOLDINGS + row)
+    body = client.get("/api/portfolio").json()
+    assert body["gaps"] == [] and body["positions"][0]["quantity"] == units
+    assert client.get("/api/portfolio/performance").json()["blocked"] == []
+
+
+# -- unusable prices
+
+
+@pytest.mark.parametrize("bad", [0.0, -1.0])
+def test_an_unusable_close_is_carried_over_and_reported(client: TestClient, bad: float) -> None:
+    _import(client, "transaction_history_9999_30062026.csv", HEADER + ROWS)
+    closes = [(d(1), 100), (d(3), 150), (d(4), bad), (d(5), 150), (d(8), 150)]
+    _prices(client, "AAA.TO", closes)
+    _prices(client, "XEQT.TO", [(d(29, 5), 50), (d(1), bad), (d(3), 50), (d(5), bad), (d(8), 55)])
+    response = client.get("/api/portfolio/performance", params={"benchmark": "All equity (XEQT)"})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["blocked"] == []
+    (period,) = body["periods"]
+    assert period["drawdown"] == 0 and period["benchmark"] == pytest.approx(10)
+    assert f"AAA (AAA.TO): price of {bad:g} on 2026-06-04" in body["notes"]
+    assert f"Benchmark XEQT.TO: price of {bad:g} on 2026-06-05" in body["notes"]
+
+
+def test_only_usable_closes_reach_the_calculations(client: TestClient) -> None:
+    _prices(client, "AAA.TO", [(d(1), 100), (d(2), 0), (d(3), 99)])
+    store = _store(client)
+    m = market(store, "AAA.TO", Rates(store, "CAD"))
+    good = points((d(1), 100), (d(3), 99))
+    assert m.quotes.closes == good and m.total_return == Prices(good) and len(m.bars) == 3

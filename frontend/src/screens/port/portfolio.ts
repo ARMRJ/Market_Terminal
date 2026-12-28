@@ -90,9 +90,25 @@ export function readText(file: File): Promise<string> {
   return file.text()
 }
 
+/** A ticker as typed, without spaces around it. Left blank, it keeps the old one: a holding
+ * always needs a ticker. */
+export function readTicker(typed: unknown, old: string): string {
+  return String(typed ?? '').trim() || old
+}
+
+/** Unreadable rows named in an import message. PORT's banner lists them all. */
+const MAX_REASONS = 5
+
 export function describeImport(r: ImportResult): string {
-  if (r.error) return `${r.name}: ${r.error}`
-  if (r.duplicate) return `${r.name}: already imported`
   const what = r.kind === 'holdings' ? 'holdings' : 'transactions'
-  return `${r.name}: ${r.added} of ${r.rows} ${what} new`
+  const result =
+    r.error ?? (r.duplicate ? 'already imported' : `${r.added} of ${r.rows} ${what} new`)
+  const text = `${r.name}: ${result}`
+  const count = r.skipped.length
+  if (count === 0) return text
+  // The message starts with the file's name already.
+  const reasons = r.skipped.slice(0, MAX_REASONS).map((s) => s.replace(`${r.name}, `, ''))
+  if (count > MAX_REASONS) reasons.push(`and ${count - MAX_REASONS} more`)
+  const rows = count === 1 ? '1 row' : `${count} rows`
+  return `${text.replace(/\.$/, '')}. ${rows} could not be read: ${reasons.join('; ')}`
 }

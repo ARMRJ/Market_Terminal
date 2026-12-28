@@ -8,6 +8,9 @@ The transaction history may be incomplete, so the latest holdings snapshot ancho
 positions: we start from what the broker says was held on the snapshot date and replay only
 later transactions. Replaying the history up to that date as well shows where it falls short
 of the snapshot; those differences are reported as gaps, never guessed at.
+
+The export has a date but no time. Trades of that same day are taken to be in it, unless its
+units only match the history without them: then they came later that day.
 """
 
 from __future__ import annotations
@@ -84,6 +87,8 @@ class Ledger:
     snapshot: dict[str, Holding] = field(default_factory=dict)
     history_start: date | None = None
     history_end: date | None = None
+    #: Symbols traded on the snapshot's date, but after it was exported.
+    late: frozenset[str] = frozenset()
 
 
 def in_order(txns: Iterable[Transaction]) -> list[Transaction]:
@@ -154,6 +159,23 @@ def _totals(txns: Iterable[Transaction], books: Iterable[SymbolBook]) -> Totals:
     return totals
 
 
+def _traded_later_that_day(
+    txns: list[Transaction], day: date, snapshot: dict[str, Holding]
+) -> frozenset[str]:
+    """Symbols whose units in the snapshot of `day` match the history only without that day's
+    rows. If neither matches, or both do, there is nothing to tell by."""
+    traded = {t.symbol for t in txns if t.trade_date == day and t.symbol and t.kind in UNIT_KINDS}
+    with_day = replay(t for t in txns if t.trade_date <= day)
+    without = replay(t for t in txns if t.trade_date < day)
+
+    def matches(books: dict[str, SymbolBook], symbol: str) -> bool:
+        units = books[symbol].quantity if symbol in books else 0.0
+        held = snapshot[symbol].quantity if symbol in snapshot else 0.0
+        return abs(units - held) <= EPS
+
+    return frozenset(s for s in traded if matches(without, s) and not matches(with_day, s))
+
+
 def build_ledger(
     account: str,
     txns: list[Transaction],
@@ -164,9 +186,14 @@ def build_ledger(
     forward by later transactions; without one, they come from the history alone."""
     snapshot = {h.symbol: h for h in holdings or []}
     gaps: list[Gap] = []
+    late: frozenset[str] = frozenset()
     if snapshot_date is not None and snapshot:
-        before = [t for t in txns if t.trade_date <= snapshot_date]
-        after = [t for t in txns if t.trade_date > snapshot_date]
+        late = _traded_later_that_day(txns, snapshot_date, snapshot)
+        before: list[Transaction] = []
+        after: list[Transaction] = []
+        for t in txns:
+            is_late = t.trade_date == snapshot_date and t.symbol in late
+            (after if is_late or t.trade_date > snapshot_date else before).append(t)
         history = replay(before)
         for symbol in sorted(set(snapshot) | {s for s, b in history.items() if b.quantity > EPS}):
             h = snapshot.get(symbol)
@@ -209,4 +236,5 @@ def build_ledger(
         snapshot=snapshot,
         history_start=min((t.trade_date for t in txns), default=None),
         history_end=max((t.trade_date for t in units or txns), default=None),
+        late=late,
     )

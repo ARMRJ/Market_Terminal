@@ -74,3 +74,5 @@ class ParsedExport:
     transactions: list[Transaction] = field(default_factory=list)
     holdings: list[Holding] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    #: Rows that couldn't be read, each with the file and line.
+    skipped: list[str] = field(default_factory=list)

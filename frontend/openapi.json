@@ -1520,7 +1520,7 @@
           "portfolio"
         ],
         "summary": "List Transactions",
-        "description": "Imported transactions, newest first.",
+        "description": "Imported transactions, newest first; all of them unless `limit` is given.",
         "operationId": "list_transactions_api_portfolio_transactions_get",
         "parameters": [
           {
@@ -1562,10 +1562,15 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "integer",
-              "maximum": 10000,
-              "minimum": 1,
-              "default": 1000,
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
               "title": "Limit"
             }
           }
@@ -1604,7 +1609,7 @@
           "portfolio"
         ],
         "summary": "Import File",
-        "description": "Import one broker export (CSV text). Re-importing is safe: the same file is skipped\nand overlapping rows are added once. Errors come back in `error`, not as a status.",
+        "description": "Import one broker export (CSV text). Re-importing is safe: the same file adds\nnothing and overlapping rows are added once. Errors come back in `error`, not as a status.",
         "operationId": "import_file_api_portfolio_import_post",
         "requestBody": {
           "content": {
@@ -1684,6 +1689,44 @@
                   },
                   "type": "array",
                   "title": "Response List Imports Api Portfolio Imports Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/portfolio/accounts/{account}/dismiss-skipped": {
+      "post": {
+        "tags": [
+          "portfolio"
+        ],
+        "summary": "Dismiss Skipped",
+        "description": "Stop reporting the rows that couldn't be read so far: the user has dealt with them.",
+        "operationId": "dismiss_skipped_api_portfolio_accounts__account__dismiss_skipped_post",
+        "parameters": [
+          {
+            "name": "account",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20,
+              "title": "Account"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -3735,6 +3778,13 @@
             },
             "type": "array",
             "title": "Warnings"
+          },
+          "skipped": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Skipped"
           }
         },
         "type": "object",
@@ -3747,7 +3797,8 @@
           "added",
           "duplicate",
           "error",
-          "warnings"
+          "warnings",
+          "skipped"
         ],
         "title": "ImportOut"
       },
@@ -4449,6 +4500,13 @@
           "unrecognised": {
             "type": "integer",
             "title": "Unrecognised"
+          },
+          "skipped": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Skipped"
           }
         },
         "type": "object",
@@ -4464,7 +4522,8 @@
           "gaps",
           "totals",
           "unpriced",
-          "unrecognised"
+          "unrecognised",
+          "skipped"
         ],
         "title": "Portfolio"
       },

@@ -529,7 +529,7 @@ export interface paths {
         };
         /**
          * List Transactions
-         * @description Imported transactions, newest first.
+         * @description Imported transactions, newest first; all of them unless `limit` is given.
          */
         get: operations["list_transactions_api_portfolio_transactions_get"];
         put?: never;
@@ -551,8 +551,8 @@ export interface paths {
         put?: never;
         /**
          * Import File
-         * @description Import one broker export (CSV text). Re-importing is safe: the same file is skipped
-         *     and overlapping rows are added once. Errors come back in `error`, not as a status.
+         * @description Import one broker export (CSV text). Re-importing is safe: the same file adds
+         *     nothing and overlapping rows are added once. Errors come back in `error`, not as a status.
          */
         post: operations["import_file_api_portfolio_import_post"];
         delete?: never;
@@ -592,6 +592,26 @@ export interface paths {
         get: operations["list_imports_api_portfolio_imports_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/accounts/{account}/dismiss-skipped": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dismiss Skipped
+         * @description Stop reporting the rows that couldn't be read so far: the user has dealt with them.
+         */
+        post: operations["dismiss_skipped_api_portfolio_accounts__account__dismiss_skipped_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1142,6 +1162,8 @@ export interface components {
             error: string | null;
             /** Warnings */
             warnings: string[];
+            /** Skipped */
+            skipped: string[];
         };
         /** IngestStatus */
         IngestStatus: {
@@ -1348,6 +1370,8 @@ export interface components {
             unpriced: string[];
             /** Unrecognised */
             unrecognised: number;
+            /** Skipped */
+            skipped: string[];
         };
         /** Position */
         Position: {
@@ -2702,7 +2726,7 @@ export interface operations {
             query?: {
                 account?: string | null;
                 symbol?: string | null;
-                limit?: number;
+                limit?: number | null;
             };
             header?: never;
             path?: never;
@@ -2799,6 +2823,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ImportFileOut"][];
+                };
+            };
+        };
+    };
+    dismiss_skipped_api_portfolio_accounts__account__dismiss_skipped_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
