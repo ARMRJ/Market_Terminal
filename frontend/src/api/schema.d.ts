@@ -714,6 +714,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/portfolio/risk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Risk
+         * @description Today's holdings, at today's weights, over past prices. `without`: symbols to leave
+         *     out, e.g. because their short history cuts the window for all.
+         */
+        get: operations["get_risk_api_portfolio_risk_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -743,6 +764,28 @@ export interface components {
         AddSeries: {
             /** Symbol */
             symbol: string;
+        };
+        /**
+         * Against
+         * @description Against the benchmark. Percent, except beta, correlation and information.
+         */
+        Against: {
+            /** Beta */
+            beta: number | null;
+            /** Correlation */
+            correlation: number | null;
+            /** Alpha */
+            alpha: number | null;
+            /** Tracking Error */
+            tracking_error: number;
+            /** Information */
+            information: number | null;
+            /** Treynor */
+            treynor: number | null;
+            /** Up Capture */
+            up_capture: number | null;
+            /** Down Capture */
+            down_capture: number | null;
         };
         /** AirportInfo */
         AirportInfo: {
@@ -955,6 +998,34 @@ export interface components {
             sunrise: string | null;
             /** Sunset */
             sunset: string | null;
+        };
+        /**
+         * FallOut
+         * @description What today's holdings did while the S&P 500 fell from its peak to its low. Percent.
+         */
+        FallOut: {
+            /** Name */
+            name: string;
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
+            /** Portfolio */
+            portfolio: number | null;
+            /** Covered */
+            covered: number;
+            /** Benchmark */
+            benchmark: number | null;
+            /** Positions */
+            positions: {
+                [key: string]: number | null;
+            };
         };
         /** FeedOut */
         FeedOut: {
@@ -1179,6 +1250,19 @@ export interface components {
             /** Error */
             error: string | null;
         };
+        /** LeftOutOut */
+        LeftOutOut: {
+            /** Symbol */
+            symbol: string;
+            /** Ticker */
+            ticker: string;
+            /** Value */
+            value: number | null;
+            /** Reason */
+            reason: string;
+            /** By User */
+            by_user: boolean;
+        };
         /** LegInfo */
         LegInfo: {
             scheduled: components["schemas"]["TimePoint"] | null;
@@ -1199,6 +1283,88 @@ export interface components {
             time: string;
             /** Value */
             value: number;
+        };
+        /**
+         * LimitOut
+         * @description Why the window starts later than asked for.
+         */
+        LimitOut: {
+            /** Symbols */
+            symbols: string[];
+            /** Rate */
+            rate: string | null;
+            /** Others */
+            others: boolean;
+        };
+        /**
+         * Measures
+         * @description Percent, except ratios (sharpe, sortino, calmar), skew, kurtosis, days and dates.
+         *     Losses are negative.
+         */
+        Measures: {
+            /** Total Return */
+            total_return: number;
+            /** Annual Return */
+            annual_return: number | null;
+            /** Volatility */
+            volatility: number;
+            /** Downside */
+            downside: number;
+            /** Var95 */
+            var95: number;
+            /** Shortfall95 */
+            shortfall95: number;
+            /** Days95 */
+            days95: number;
+            /** Var99 */
+            var99: number;
+            /** Shortfall99 */
+            shortfall99: number;
+            /** Days99 */
+            days99: number;
+            /** Worst Day */
+            worst_day: number;
+            /**
+             * Worst Day Date
+             * Format: date
+             */
+            worst_day_date: string;
+            /** Worst Month */
+            worst_month: number;
+            /**
+             * Worst Month Start
+             * Format: date
+             */
+            worst_month_start: string;
+            /**
+             * Worst Month End
+             * Format: date
+             */
+            worst_month_end: string;
+            /** Drawdown */
+            drawdown: number;
+            /** Drawdown Peak */
+            drawdown_peak: string | null;
+            /** Drawdown Trough */
+            drawdown_trough: string | null;
+            /** Drawdown Recovered */
+            drawdown_recovered: string | null;
+            /** Drawdown Now */
+            drawdown_now: number;
+            /** Drawdown Longest */
+            drawdown_longest: number;
+            /** Ulcer */
+            ulcer: number;
+            /** Skew */
+            skew: number | null;
+            /** Kurtosis */
+            kurtosis: number | null;
+            /** Sharpe */
+            sharpe: number | null;
+            /** Sortino */
+            sortino: number | null;
+            /** Calmar */
+            calmar: number | null;
         };
         /** MonthOut */
         MonthOut: {
@@ -1483,6 +1649,86 @@ export interface components {
             /** Error */
             error: string | null;
         };
+        /** Risk */
+        Risk: {
+            /** Currency */
+            currency: string;
+            /** Left Out */
+            left_out: components["schemas"]["LeftOutOut"][];
+            /** Notes */
+            notes: string[];
+            /** Start */
+            start: string | null;
+            /** End */
+            end: string | null;
+            /** Days */
+            days: number;
+            limit: components["schemas"]["LimitOut"] | null;
+            /** Value */
+            value: number;
+            /** Cash Rate */
+            cash_rate: number;
+            /** Cash Source */
+            cash_source: string | null;
+            portfolio: components["schemas"]["Measures"] | null;
+            portfolio_against: components["schemas"]["Against"] | null;
+            /** Benchmark Name */
+            benchmark_name: string | null;
+            benchmark: components["schemas"]["Measures"] | null;
+            /** Benchmark Problem */
+            benchmark_problem: string | null;
+            /** Positions */
+            positions: components["schemas"]["RiskPosition"][];
+            /** Average Volatility */
+            average_volatility: number | null;
+            /** Average Correlation */
+            average_correlation: number | null;
+            /** Effective Holdings */
+            effective_holdings: number | null;
+            /** Correlations */
+            correlations: (number | null)[][];
+            /** Growth */
+            growth: components["schemas"]["LevelOut"][];
+            /** Benchmark Growth */
+            benchmark_growth: components["schemas"]["LevelOut"][];
+            /** Volatility */
+            volatility: components["schemas"]["LevelOut"][];
+            /** Benchmark Volatility */
+            benchmark_volatility: components["schemas"]["LevelOut"][];
+            /** Falls */
+            falls: components["schemas"]["FallOut"][];
+            /** Symbols */
+            symbols: string[];
+        };
+        /** RiskPosition */
+        RiskPosition: {
+            /** Symbol */
+            symbol: string;
+            /** Name */
+            name: string;
+            /** Ticker */
+            ticker: string;
+            /** Kind */
+            kind: string;
+            /** Sector */
+            sector: string;
+            /** Currency */
+            currency: string;
+            /** Value */
+            value: number;
+            /** Weight */
+            weight: number;
+            /**
+             * First
+             * Format: date
+             */
+            first: string;
+            /** First Rate */
+            first_rate: string | null;
+            measures: components["schemas"]["Measures"];
+            within: components["schemas"]["Within"];
+            against: components["schemas"]["Against"] | null;
+        };
         /** SavedWorkspace */
         SavedWorkspace: {
             /** Version */
@@ -1693,6 +1939,24 @@ export interface components {
             notes: string[];
             /** Errors */
             errors: string[];
+        };
+        /**
+         * Within
+         * @description Within the portfolio. Percent, except beta and correlation.
+         */
+        Within: {
+            /** Beta */
+            beta: number | null;
+            /** Correlation */
+            correlation: number | null;
+            /** Risk Share */
+            risk_share: number | null;
+            /** Risk Points */
+            risk_points: number | null;
+            /** Tail Share */
+            tail_share: number | null;
+            /** Volatility Without */
+            volatility_without: number | null;
         };
         /** WorksheetIn */
         WorksheetIn: {
@@ -3062,6 +3326,47 @@ export interface operations {
                 content?: never;
             };
             /** @description No such one */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_risk_api_portfolio_risk_get: {
+        parameters: {
+            query?: {
+                account?: string | null;
+                benchmark?: string | null;
+                window?: "1Y" | "3Y" | "5Y" | "MAX";
+                without?: string[] | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Risk"];
+                };
+            };
+            /** @description No such account */
             404: {
                 headers: {
                     [name: string]: unknown;

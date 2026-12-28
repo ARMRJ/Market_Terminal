@@ -21,6 +21,8 @@ export const PERIODS: { value: PeriodKey; label: string }[] = [
 ]
 
 export const DEFAULT_BENCHMARK = 'All equity (XEQT)'
+/** Saved when the user wants no comparison. No benchmark can have this name's meaning. */
+export const NO_BENCHMARK = '-'
 
 /** The period asked for, or the longest one there is when the history is too short for it. */
 export function pickPeriod(periods: readonly Period[], wanted: PeriodKey): Period | undefined {

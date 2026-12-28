@@ -33,6 +33,7 @@ import {
   VIEWS,
   type View,
 } from './portfolio'
+import { RiskPage } from './RiskPage'
 import {
   useDismissSkipped,
   useImport,
@@ -546,8 +547,8 @@ function PortScreen(props: ScreenProps) {
 
   const loadError = portfolio.error ?? (view === 'transactions' ? transactions.error : null)
   const empty = p && !p.account
-  // This page has its own notes on what it covers, and needs the room.
-  const analysis = view === 'performance'
+  // These pages have their own notes on what they cover, and need the room.
+  const analysis = view === 'performance' || view === 'risk'
   return (
     <div className="flex h-full flex-col">
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-3 py-1">
@@ -647,6 +648,9 @@ function PortScreen(props: ScreenProps) {
           {view === 'performance' && p.account && (
             <PerformancePage account={p.account.account} panel={props} />
           )}
+          {view === 'risk' && p.account && (
+            <RiskPage key={p.account.account} account={p.account.account} panel={props} />
+          )}
           {/* After a failed load, an empty grid would look like an account with none. */}
           {view === 'transactions' && (transactions.data || !transactions.error) && (
             <AgGridReact<Transaction>
@@ -669,7 +673,7 @@ function PortScreen(props: ScreenProps) {
 registerScreen({
   mnemonic: 'PORT',
   title: 'Portfolio',
-  description: 'Holdings, performance and transactions',
+  description: 'Holdings, performance, risk and transactions (PORT RISK)',
   securities: false,
   component: PortScreen,
 })

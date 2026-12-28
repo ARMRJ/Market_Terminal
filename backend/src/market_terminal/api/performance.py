@@ -167,7 +167,7 @@ def _benchmark(b: Benchmark) -> BenchmarkOut:
     )
 
 
-def _named(store: SeriesStore, name: str) -> Benchmark | None:
+def named_benchmark(store: SeriesStore, name: str) -> Benchmark | None:
     return next((b for b in store.benchmarks() if b.name.lower() == name.lower()), None)
 
 
@@ -182,7 +182,7 @@ def get_performance(
     chosen = accounts.get(account) if account else next(iter(accounts.values()), None)
     if chosen is None:
         raise HTTPException(404, f"No account {account}" if account else "No account yet")
-    saved = _named(store, benchmark or "")
+    saved = named_benchmark(store, benchmark or "")
     r = performance_report(store, chosen.account, chosen.currency, saved)
     totals = yearly(r.months)
     return Performance(
@@ -234,7 +234,7 @@ def save_benchmark(body: BenchmarkIn, store: StoreDep) -> BenchmarkOut:
     if problem:
         raise HTTPException(422, problem)
     store.save_benchmark(Benchmark(name, components, body.rebalance, dt.datetime.now(dt.UTC)))
-    saved = _named(store, name)
+    saved = named_benchmark(store, name)
     assert saved is not None
     return _benchmark(saved)
 

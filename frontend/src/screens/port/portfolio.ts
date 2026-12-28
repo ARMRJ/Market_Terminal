@@ -6,12 +6,13 @@ export type ClosedPosition = components['schemas']['ClosedPosition']
 export type Transaction = components['schemas']['TransactionOut']
 export type ImportResult = components['schemas']['ImportOut']
 
-export type View = 'positions' | 'performance' | 'transactions'
+export type View = 'positions' | 'performance' | 'risk' | 'transactions'
 export type Shown = 'held' | 'closed'
 
 export const VIEWS: { value: View; label: string }[] = [
   { value: 'positions', label: 'Positions' },
   { value: 'performance', label: 'Performance' },
+  { value: 'risk', label: 'Risk' },
   { value: 'transactions', label: 'Transactions' },
 ]
 

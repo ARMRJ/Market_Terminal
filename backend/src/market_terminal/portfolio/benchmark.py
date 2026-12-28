@@ -73,6 +73,11 @@ class Prices:
             return None
         return max(self.closes[0].date, self.fx[0].date) if self.fx else self.closes[0].date
 
+    @property
+    def rate_starts_later(self) -> bool:
+        """Whether `first` is the first day of the exchange rate rather than of the price."""
+        return bool(self.closes and self.fx and self.fx[0].date > self.closes[0].date)
+
 
 def benchmark_levels(
     parts: Sequence[tuple[Component, Prices]], rebalance: Rebalance, dates: Sequence[date]

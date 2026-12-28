@@ -1,5 +1,5 @@
 import { AlertTriangle, Pencil, Plus } from 'lucide-react'
-import { type ReactNode, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { ChartHost } from '@/charts/ChartHost'
 import { readChartTheme } from '@/charts/theme'
 import { Segmented } from '@/components/ui/segmented'
@@ -7,12 +7,14 @@ import { cn } from '@/lib/utils'
 import { usePanelValue } from '../panelState'
 import type { ScreenProps } from '../registry'
 import { BenchmarkEditor } from './BenchmarkEditor'
+import { BenchmarkSelect, rowHead, Section, td, th, tone } from './parts'
 import {
   type Benchmark,
   DEFAULT_BENCHMARK,
   gainsByCause,
   growthPlot,
   minus,
+  NO_BENCHMARK,
   PERIODS,
   type Performance,
   type Period,
@@ -23,28 +25,7 @@ import {
 import { formatMoney, formatPct } from './portfolio'
 import { useBenchmarks, usePerformance } from './usePerformance'
 
-/** Saved when the user wants no comparison. No benchmark can have this name's meaning. */
-const NO_BENCHMARK = '-'
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-
-const tone = (v: number | null | undefined) =>
-  v && v > 0 ? 'text-up' : v && v < 0 ? 'text-down' : 'text-fg'
-
-const th = 'px-2 py-1 text-right font-normal text-fg-subtle'
-const td = 'num px-2 py-0.5 text-right'
-const rowHead = 'px-3 py-0.5 text-left font-normal text-fg-muted whitespace-nowrap'
-
-function Section({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
-  return (
-    <section className="min-w-0 shrink-0 border-b border-border py-1.5">
-      <h3 className="px-3 pb-1 text-2xs text-fg">
-        {title}
-        {note && <span className="ml-2 text-fg-subtle">{note}</span>}
-      </h3>
-      <div className="overflow-x-auto">{children}</div>
-    </section>
-  )
-}
 
 // -- returns ---------------------------------------------------------------------------
 
@@ -380,22 +361,7 @@ function BenchmarkPicker({
     'grid size-6 place-items-center rounded-sm border border-border text-fg-muted hover:text-fg'
   return (
     <>
-      <label className="flex items-center gap-1 text-2xs text-fg-subtle">
-        Benchmark
-        <select
-          value={current?.name ?? NO_BENCHMARK}
-          onChange={(e) => onPick(e.target.value)}
-          onKeyDown={(e) => e.stopPropagation()}
-          className="h-6 rounded-sm border border-border bg-surface-2 px-1 text-2xs text-fg"
-        >
-          <option value={NO_BENCHMARK}>None</option>
-          {list.map((b) => (
-            <option key={b.name} value={b.name}>
-              {b.name}
-            </option>
-          ))}
-        </select>
-      </label>
+      <BenchmarkSelect list={list} value={current?.name ?? null} onPick={onPick} />
       {current && (
         <button
           type="button"

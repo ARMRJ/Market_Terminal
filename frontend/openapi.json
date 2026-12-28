@@ -2036,6 +2036,113 @@
           }
         }
       }
+    },
+    "/api/portfolio/risk": {
+      "get": {
+        "tags": [
+          "portfolio"
+        ],
+        "summary": "Get Risk",
+        "description": "Today's holdings, at today's weights, over past prices. `without`: symbols to leave\nout, e.g. because their short history cuts the window for all.",
+        "operationId": "get_risk_api_portfolio_risk_get",
+        "parameters": [
+          {
+            "name": "account",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 20
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account"
+            }
+          },
+          {
+            "name": "benchmark",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 60
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Benchmark"
+            }
+          },
+          {
+            "name": "window",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "1Y",
+                "3Y",
+                "5Y",
+                "MAX"
+              ],
+              "type": "string",
+              "default": "3Y",
+              "title": "Window"
+            }
+          },
+          {
+            "name": "without",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 200
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Without"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Risk"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such account"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2101,6 +2208,104 @@
           "symbol"
         ],
         "title": "AddSeries"
+      },
+      "Against": {
+        "properties": {
+          "beta": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Beta"
+          },
+          "correlation": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correlation"
+          },
+          "alpha": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alpha"
+          },
+          "tracking_error": {
+            "type": "number",
+            "title": "Tracking Error"
+          },
+          "information": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Information"
+          },
+          "treynor": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Treynor"
+          },
+          "up_capture": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Up Capture"
+          },
+          "down_capture": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Down Capture"
+          }
+        },
+        "type": "object",
+        "required": [
+          "beta",
+          "correlation",
+          "alpha",
+          "tracking_error",
+          "information",
+          "treynor",
+          "up_capture",
+          "down_capture"
+        ],
+        "title": "Against",
+        "description": "Against the benchmark. Percent, except beta, correlation and information."
       },
       "AirportInfo": {
         "properties": {
@@ -2919,6 +3124,76 @@
           "sunset"
         ],
         "title": "DayWeather"
+      },
+      "FallOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "start": {
+            "type": "string",
+            "format": "date",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "format": "date",
+            "title": "End"
+          },
+          "portfolio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portfolio"
+          },
+          "covered": {
+            "type": "number",
+            "title": "Covered"
+          },
+          "benchmark": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Benchmark"
+          },
+          "positions": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Positions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "start",
+          "end",
+          "portfolio",
+          "covered",
+          "benchmark",
+          "positions"
+        ],
+        "title": "FallOut",
+        "description": "What today's holdings did while the S&P 500 fell from its peak to its low. Percent."
       },
       "FeedOut": {
         "properties": {
@@ -3838,6 +4113,46 @@
         ],
         "title": "IngestStatus"
       },
+      "LeftOutOut": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "ticker": {
+            "type": "string",
+            "title": "Ticker"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "by_user": {
+            "type": "boolean",
+            "title": "By User"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "ticker",
+          "value",
+          "reason",
+          "by_user"
+        ],
+        "title": "LeftOutOut"
+      },
       "LegInfo": {
         "properties": {
           "scheduled": {
@@ -3932,6 +4247,253 @@
           "value"
         ],
         "title": "LevelOut"
+      },
+      "LimitOut": {
+        "properties": {
+          "symbols": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Symbols"
+          },
+          "rate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate"
+          },
+          "others": {
+            "type": "boolean",
+            "title": "Others"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbols",
+          "rate",
+          "others"
+        ],
+        "title": "LimitOut",
+        "description": "Why the window starts later than asked for."
+      },
+      "Measures": {
+        "properties": {
+          "total_return": {
+            "type": "number",
+            "title": "Total Return"
+          },
+          "annual_return": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Annual Return"
+          },
+          "volatility": {
+            "type": "number",
+            "title": "Volatility"
+          },
+          "downside": {
+            "type": "number",
+            "title": "Downside"
+          },
+          "var95": {
+            "type": "number",
+            "title": "Var95"
+          },
+          "shortfall95": {
+            "type": "number",
+            "title": "Shortfall95"
+          },
+          "days95": {
+            "type": "integer",
+            "title": "Days95"
+          },
+          "var99": {
+            "type": "number",
+            "title": "Var99"
+          },
+          "shortfall99": {
+            "type": "number",
+            "title": "Shortfall99"
+          },
+          "days99": {
+            "type": "integer",
+            "title": "Days99"
+          },
+          "worst_day": {
+            "type": "number",
+            "title": "Worst Day"
+          },
+          "worst_day_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Worst Day Date"
+          },
+          "worst_month": {
+            "type": "number",
+            "title": "Worst Month"
+          },
+          "worst_month_start": {
+            "type": "string",
+            "format": "date",
+            "title": "Worst Month Start"
+          },
+          "worst_month_end": {
+            "type": "string",
+            "format": "date",
+            "title": "Worst Month End"
+          },
+          "drawdown": {
+            "type": "number",
+            "title": "Drawdown"
+          },
+          "drawdown_peak": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drawdown Peak"
+          },
+          "drawdown_trough": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drawdown Trough"
+          },
+          "drawdown_recovered": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drawdown Recovered"
+          },
+          "drawdown_now": {
+            "type": "number",
+            "title": "Drawdown Now"
+          },
+          "drawdown_longest": {
+            "type": "integer",
+            "title": "Drawdown Longest"
+          },
+          "ulcer": {
+            "type": "number",
+            "title": "Ulcer"
+          },
+          "skew": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skew"
+          },
+          "kurtosis": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kurtosis"
+          },
+          "sharpe": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sharpe"
+          },
+          "sortino": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sortino"
+          },
+          "calmar": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calmar"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total_return",
+          "annual_return",
+          "volatility",
+          "downside",
+          "var95",
+          "shortfall95",
+          "days95",
+          "var99",
+          "shortfall99",
+          "days99",
+          "worst_day",
+          "worst_day_date",
+          "worst_month",
+          "worst_month_start",
+          "worst_month_end",
+          "drawdown",
+          "drawdown_peak",
+          "drawdown_trough",
+          "drawdown_recovered",
+          "drawdown_now",
+          "drawdown_longest",
+          "ulcer",
+          "skew",
+          "kurtosis",
+          "sharpe",
+          "sortino",
+          "calmar"
+        ],
+        "title": "Measures",
+        "description": "Percent, except ratios (sharpe, sortino, calmar), skew, kurtosis, days and dates.\nLosses are negative."
       },
       "MonthOut": {
         "properties": {
@@ -5027,6 +5589,351 @@
         ],
         "title": "RadarFrames"
       },
+      "Risk": {
+        "properties": {
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "left_out": {
+            "items": {
+              "$ref": "#/components/schemas/LeftOutOut"
+            },
+            "type": "array",
+            "title": "Left Out"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "days": {
+            "type": "integer",
+            "title": "Days"
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LimitOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "value": {
+            "type": "number",
+            "title": "Value"
+          },
+          "cash_rate": {
+            "type": "number",
+            "title": "Cash Rate"
+          },
+          "cash_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cash Source"
+          },
+          "portfolio": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Measures"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "portfolio_against": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Against"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "benchmark_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Benchmark Name"
+          },
+          "benchmark": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Measures"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "benchmark_problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Benchmark Problem"
+          },
+          "positions": {
+            "items": {
+              "$ref": "#/components/schemas/RiskPosition"
+            },
+            "type": "array",
+            "title": "Positions"
+          },
+          "average_volatility": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Volatility"
+          },
+          "average_correlation": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Correlation"
+          },
+          "effective_holdings": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Holdings"
+          },
+          "correlations": {
+            "items": {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Correlations"
+          },
+          "growth": {
+            "items": {
+              "$ref": "#/components/schemas/LevelOut"
+            },
+            "type": "array",
+            "title": "Growth"
+          },
+          "benchmark_growth": {
+            "items": {
+              "$ref": "#/components/schemas/LevelOut"
+            },
+            "type": "array",
+            "title": "Benchmark Growth"
+          },
+          "volatility": {
+            "items": {
+              "$ref": "#/components/schemas/LevelOut"
+            },
+            "type": "array",
+            "title": "Volatility"
+          },
+          "benchmark_volatility": {
+            "items": {
+              "$ref": "#/components/schemas/LevelOut"
+            },
+            "type": "array",
+            "title": "Benchmark Volatility"
+          },
+          "falls": {
+            "items": {
+              "$ref": "#/components/schemas/FallOut"
+            },
+            "type": "array",
+            "title": "Falls"
+          },
+          "symbols": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Symbols"
+          }
+        },
+        "type": "object",
+        "required": [
+          "currency",
+          "left_out",
+          "notes",
+          "start",
+          "end",
+          "days",
+          "limit",
+          "value",
+          "cash_rate",
+          "cash_source",
+          "portfolio",
+          "portfolio_against",
+          "benchmark_name",
+          "benchmark",
+          "benchmark_problem",
+          "positions",
+          "average_volatility",
+          "average_correlation",
+          "effective_holdings",
+          "correlations",
+          "growth",
+          "benchmark_growth",
+          "volatility",
+          "benchmark_volatility",
+          "falls",
+          "symbols"
+        ],
+        "title": "Risk"
+      },
+      "RiskPosition": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "ticker": {
+            "type": "string",
+            "title": "Ticker"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "sector": {
+            "type": "string",
+            "title": "Sector"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "value": {
+            "type": "number",
+            "title": "Value"
+          },
+          "weight": {
+            "type": "number",
+            "title": "Weight"
+          },
+          "first": {
+            "type": "string",
+            "format": "date",
+            "title": "First"
+          },
+          "first_rate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Rate"
+          },
+          "measures": {
+            "$ref": "#/components/schemas/Measures"
+          },
+          "within": {
+            "$ref": "#/components/schemas/Within"
+          },
+          "against": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Against"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "name",
+          "ticker",
+          "kind",
+          "sector",
+          "currency",
+          "value",
+          "weight",
+          "first",
+          "first_rate",
+          "measures",
+          "within",
+          "against"
+        ],
+        "title": "RiskPosition"
+      },
       "SavedWorkspace": {
         "properties": {
           "version": {
@@ -5692,6 +6599,87 @@
           "errors"
         ],
         "title": "WeatherResponse"
+      },
+      "Within": {
+        "properties": {
+          "beta": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Beta"
+          },
+          "correlation": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correlation"
+          },
+          "risk_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk Share"
+          },
+          "risk_points": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk Points"
+          },
+          "tail_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tail Share"
+          },
+          "volatility_without": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volatility Without"
+          }
+        },
+        "type": "object",
+        "required": [
+          "beta",
+          "correlation",
+          "risk_share",
+          "risk_points",
+          "tail_share",
+          "volatility_without"
+        ],
+        "title": "Within",
+        "description": "Within the portfolio. Percent, except beta and correlation."
       },
       "WorksheetIn": {
         "properties": {
