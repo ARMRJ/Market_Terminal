@@ -49,7 +49,7 @@ References: Koyfin, current TradingView, Linear. Dark neutral greys (not pure bl
 - Later: import the user's own trade history from broker Excel exports (portfolio, positions, P&L views).
 
 ## Screens (opened from the command bar by typing the mnemonic)
-Each screen opens inside the current tab as a panel; a tab can hold several panels.
+Each screen opens inside the current tab as a panel; a tab can hold several panels. A function run from the command bar replaces the tab's loaded one (the newest panel if there are several) instead of splitting the page; the same function again keeps its settings, except W, which starts a new sheet. A screen's own `openPanel` still adds a panel beside it.
 - Command syntax (decided): Bloomberg order, arguments then function: `AAPL MSFT G`. Function first (`G AAPL`) also works. Typing any letter outside an input opens the command bar (top left, below the tabs); Ctrl+K too. An empty tab shows the command bar in the page, focused; typing and Ctrl+K go there. Every text entry box uses the `field` class (`index.css`).
 - Screen registry: each screen calls `registerScreen({ mnemonic, title, description, component })` (`securities: false` if its arguments aren't tickers) and is imported in `frontend/src/screens/index.ts`. The command bar and workspace only read the registry; a new screen touches nothing else.
 - Shortcuts (mapping in `frontend/src/shell/shortcuts.ts`): two sets for tabs.

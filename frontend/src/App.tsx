@@ -11,9 +11,9 @@ export function App() {
   return (
     <div className="flex h-full flex-col">
       <TitleBar />
+      <CommandBar />
       <Workspace />
       <StatusBar />
-      <CommandBar />
     </div>
   )
 }

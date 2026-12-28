@@ -39,7 +39,10 @@ interface TabsActions {
   activateIndex(index: number): void
   rename(id: string, title: string): void
   move(id: string, overId: string): void
+  /** Add a panel beside the active tab's others. */
   openPanel(mnemonic: string, args: string[]): void
+  /** Put a new panel in place of `panelId`, dropping that panel's settings. */
+  replacePanel(panelId: string, mnemonic: string, args: string[]): void
   closePanel(panelId: string): void
   setPanelArgs(panelId: string, args: string[]): void
   /** Merge `patch` into a panel's saved settings. */
@@ -129,6 +132,17 @@ export const useTabs = create<TabsData & TabsActions>()((set, get) => ({
     const panel: Panel = { id: newId('panel'), mnemonic, args }
     set((s) => ({
       tabs: s.tabs.map((t) => (t.id === s.activeId ? { ...t, panels: [...t.panels, panel] } : t)),
+    }))
+  },
+
+  replacePanel(panelId, mnemonic, args) {
+    // A new id, so the screen starts afresh even if the function is the same.
+    const panel: Panel = { id: newId('panel'), mnemonic, args }
+    set((s) => ({
+      tabs: s.tabs.map((t) => ({
+        ...t,
+        panels: t.panels.map((p) => (p.id === panelId ? panel : p)),
+      })),
     }))
   },
 

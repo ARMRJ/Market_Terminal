@@ -38,24 +38,27 @@ function filter(value: string, query: string, keywords?: string[]): number {
   return matchScore(value, keywords?.[0] ?? '', query)
 }
 
-/** An empty tab shows the command bar in the page, so the pop-up one stays away. */
-function useTabIsEmpty(): boolean {
-  return useTabs((s) => !s.tabs.find((t) => t.id === s.activeId)?.panels.length)
-}
-
 interface CommandBodyProps {
   search: string
   setSearch(search: string): void
   /** False while hidden: no series lookups. */
   active: boolean
+  showSuggestions: boolean
   onDone(): void
-  escHint: string
-  inputRef?: RefObject<HTMLInputElement | null>
+  inputRef: RefObject<HTMLInputElement | null>
 }
 
-/** The text field, its suggestions and key hints; shared by the pop-up and the empty tab. */
-function CommandBody({ search, setSearch, active, onDone, escHint, inputRef }: CommandBodyProps) {
+/** The persistent command field and its optional suggestions. */
+function CommandBody({
+  search,
+  setSearch,
+  active,
+  showSuggestions,
+  onDone,
+  inputRef,
+}: CommandBodyProps) {
   const openPanel = useTabs((s) => s.openPanel)
+  const replacePanel = useTabs((s) => s.replacePanel)
   const setPanelArgs = useTabs((s) => s.setPanelArgs)
   const tab = useTabs((s) => s.tabs.find((t) => t.id === s.activeId))
   const panels = tab?.panels ?? NO_PANELS
@@ -71,175 +74,230 @@ function CommandBody({ search, setSearch, active, onDone, escHint, inputRef }: C
       ? panels.filter((p) => getScreen(p.mnemonic)?.securities !== false)
       : []
 
+  /** Loads the function into the page: it replaces what is there (the newest panel, if several). */
   const run = (mnemonic: string) => {
-    openPanel(mnemonic, argsFor(mnemonic, search))
+    const args = argsFor(mnemonic, search)
+    const loaded = panels.at(-1)
+    if (!loaded) openPanel(mnemonic, args)
+    else if (loaded.mnemonic === mnemonic && getScreen(mnemonic)?.argsMode !== 'append') {
+      // The same function again keeps its settings (GP's drawings). Not W: changing its args
+      // would edit the open sheet, where `AAPL W` means a new one.
+      setPanelArgs(loaded.id, args)
+    } else replacePanel(loaded.id, mnemonic, args)
     onDone()
   }
 
   return (
     <>
-      <div className="border-b border-border p-2">
-        <div className="field flex items-center gap-2 px-3">
+      <div className="border-b border-border bg-bg px-3 py-2">
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: a click beside the input counts as one in it */}
+        <div
+          onMouseDown={(e) => {
+            if (e.target === inputRef.current) return
+            e.preventDefault()
+            inputRef.current?.focus()
+            useCommandBar.getState().show()
+          }}
+          className="field flex h-9 cursor-text items-center gap-2 px-3"
+        >
           <span className="num font-semibold text-accent">&gt;</span>
           <Command.Input
             ref={inputRef}
             value={search}
             onValueChange={setSearch}
+            onClick={() => {
+              if (!active) useCommandBar.getState().show()
+            }}
+            // Text left in the field gets its suggestions back, e.g. on return to the window.
+            onFocus={() => {
+              if (!active && search) useCommandBar.getState().show()
+            }}
+            onBlur={() => {
+              if (showSuggestions) useCommandBar.getState().hide()
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.preventDefault()
+                useCommandBar.getState().hide()
+                setSearch('')
+              } else if (e.key === 'Enter' && !active && search && !e.nativeEvent.isComposing) {
+                // Nothing is selected while the suggestions are closed: show them first.
+                e.preventDefault()
+                useCommandBar.getState().show()
+              }
+            }}
             placeholder="AAPL G, W …"
-            className="num h-10 flex-1 bg-transparent text-[14px] uppercase text-fg outline-none placeholder:normal-case"
+            aria-label="Command bar"
+            className="num h-8 flex-1 bg-transparent text-[14px] uppercase text-fg outline-none placeholder:normal-case"
           />
         </div>
       </div>
-      <Command.List className="max-h-80 overflow-y-auto p-1">
-        <Command.Empty className="px-3 py-6 text-center text-fg-subtle">
-          No function matches. Type arguments then a function, e.g.{' '}
-          <span className="num">AAPL G</span>
-        </Command.Empty>
-        <Command.Group heading="Functions" className={groupClass}>
-          {screens.map((s) => (
-            <Command.Item
-              key={s.mnemonic}
-              value={s.mnemonic}
-              keywords={[s.title]}
-              onSelect={run}
-              className={itemClass}
-            >
-              <span className="num w-12 rounded-sm border border-border-strong bg-surface-2 px-1.5 py-0.5 text-center text-2xs text-accent">
-                {s.mnemonic}
-              </span>
-              <span className="text-fg">{s.title}</span>
-              <span className="ml-auto truncate text-fg-subtle">{s.description}</span>
-            </Command.Item>
-          ))}
-        </Command.Group>
-        {series.length > 0 && (
-          <Command.Group heading="Series" className={groupClass}>
-            {series.map((s) => {
-              const name = seriesName(s.id, ids)
-              return (
+      {showSuggestions && (
+        // biome-ignore lint/a11y/noStaticElementInteractions: only keeps focus in the input, as blur would close the suggestions before the click
+        <div
+          onMouseDown={(e) => e.preventDefault()}
+          className="absolute left-3 top-full z-50 mt-1 w-[min(640px,calc(100vw-1.5rem))] overflow-hidden rounded-md border border-border-strong bg-surface shadow-2xl shadow-black/40"
+        >
+          <Command.List className="max-h-[min(70vh,32rem)] overflow-y-auto p-1">
+            <Command.Empty className="px-3 py-6 text-center text-fg-subtle">
+              No function matches. Type arguments then a function, e.g.{' '}
+              <span className="num">AAPL G</span>
+            </Command.Empty>
+            <Command.Group heading="Functions" className={groupClass}>
+              {screens.map((s) => (
                 <Command.Item
-                  key={s.id}
-                  value={`series:${s.id}`}
-                  keywords={[SERIES]}
-                  onSelect={() => setSearch(completeSeries(search, name))}
-                  className={itemClass}
-                >
-                  <span className="num w-24 shrink-0 truncate text-fg">{name}</span>
-                  <span className="truncate text-fg-muted">{s.title}</span>
-                  <span className="num ml-auto shrink-0 text-2xs text-fg-subtle">
-                    {[s.currency || s.unit, s.frequency, s.source_name].filter(Boolean).join(' · ')}
-                  </span>
-                </Command.Item>
-              )
-            })}
-          </Command.Group>
-        )}
-        {targets.length > 0 && (
-          <Command.Group heading="This tab" className={groupClass}>
-            {targets.map((p) => {
-              const mode = getScreen(p.mnemonic)?.argsMode ?? 'replace'
-              return (
-                <Command.Item
-                  key={p.id}
-                  value={`panel:${p.id}`}
-                  keywords={[PANEL]}
-                  onSelect={() => {
-                    setPanelArgs(p.id, retarget(p.args, typed, mode))
-                    onDone()
-                  }}
+                  key={s.mnemonic}
+                  value={s.mnemonic}
+                  keywords={[s.title]}
+                  onSelect={run}
                   className={itemClass}
                 >
                   <span className="num w-12 rounded-sm border border-border-strong bg-surface-2 px-1.5 py-0.5 text-center text-2xs text-accent">
-                    {p.mnemonic}
+                    {s.mnemonic}
                   </span>
-                  <span className="num truncate text-fg">
-                    {mode === 'append' ? 'Add ' : 'Show '}
-                    {typed.join(' ')}
-                  </span>
-                  <span className="num ml-auto truncate text-2xs text-fg-subtle">
-                    {mode === 'append' ? 'to' : 'instead of'} {p.args.join(' ') || 'nothing'}
-                  </span>
+                  <span className="text-fg">{s.title}</span>
+                  <span className="ml-auto truncate text-fg-subtle">{s.description}</span>
                 </Command.Item>
-              )
-            })}
-          </Command.Group>
-        )}
-      </Command.List>
-      <div className="flex gap-4 border-t border-border px-3 py-1.5 text-2xs text-fg-subtle">
-        <span>↵ open / complete</span>
-        <span>↑↓ select</span>
-        <span>esc {escHint}</span>
-        <span className="ml-auto">[ARGS] FUNCTION · A/B ratio · A~B spread</span>
-      </div>
+              ))}
+            </Command.Group>
+            {series.length > 0 && (
+              <Command.Group heading="Series" className={groupClass}>
+                {series.map((s) => {
+                  const name = seriesName(s.id, ids)
+                  return (
+                    <Command.Item
+                      key={s.id}
+                      value={`series:${s.id}`}
+                      keywords={[SERIES]}
+                      onSelect={() => setSearch(completeSeries(search, name))}
+                      className={itemClass}
+                    >
+                      <span className="num w-24 shrink-0 truncate text-fg">{name}</span>
+                      <span className="truncate text-fg-muted">{s.title}</span>
+                      <span className="num ml-auto shrink-0 text-2xs text-fg-subtle">
+                        {[s.currency || s.unit, s.frequency, s.source_name]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </span>
+                    </Command.Item>
+                  )
+                })}
+              </Command.Group>
+            )}
+            {targets.length > 0 && (
+              <Command.Group heading="This tab" className={groupClass}>
+                {targets.map((p) => {
+                  const mode = getScreen(p.mnemonic)?.argsMode ?? 'replace'
+                  return (
+                    <Command.Item
+                      key={p.id}
+                      value={`panel:${p.id}`}
+                      keywords={[PANEL]}
+                      onSelect={() => {
+                        setPanelArgs(p.id, retarget(p.args, typed, mode))
+                        onDone()
+                      }}
+                      className={itemClass}
+                    >
+                      <span className="num w-12 rounded-sm border border-border-strong bg-surface-2 px-1.5 py-0.5 text-center text-2xs text-accent">
+                        {p.mnemonic}
+                      </span>
+                      <span className="num truncate text-fg">
+                        {mode === 'append' ? 'Add ' : 'Show '}
+                        {typed.join(' ')}
+                      </span>
+                      <span className="num ml-auto truncate text-2xs text-fg-subtle">
+                        {mode === 'append' ? 'to' : 'instead of'} {p.args.join(' ') || 'nothing'}
+                      </span>
+                    </Command.Item>
+                  )
+                })}
+              </Command.Group>
+            )}
+          </Command.List>
+          <div className="flex gap-4 border-t border-border px-3 py-1.5 text-2xs text-fg-subtle">
+            <span>↵ open / complete</span>
+            <span>↑↓ select</span>
+            <span>esc close</span>
+            <span className="ml-auto">[ARGS] FUNCTION · A/B ratio · A~B spread</span>
+          </div>
+        </div>
+      )}
     </>
   )
 }
 
 /** Ctrl+K (or start typing anywhere): `[ARGS] FUNCTION`, e.g. `AAPL MSFT G`. */
 export function CommandBar() {
-  const { open, initial, hide } = useCommandBar()
-  const empty = useTabIsEmpty()
+  const { open, initial, hide, show } = useCommandBar()
+  /** The active tab's id while it has no panels, else null. */
+  const emptyTabId = useTabs((s) => {
+    const tab = s.tabs.find((t) => t.id === s.activeId)
+    return tab && tab.panels.length === 0 ? tab.id : null
+  })
   const [search, setSearch] = useState('')
-  const visible = open && !empty
-
-  useEffect(() => {
-    if (open) setSearch(initial)
-  }, [open, initial])
-
-  return (
-    <Command.Dialog
-      open={visible}
-      onOpenChange={(next) => (next ? undefined : hide())}
-      label="Command"
-      filter={filter}
-      // Anchored top left, just below the tab strip (h-9 in TitleBar), which stays visible.
-      overlayClassName="fixed inset-x-0 bottom-0 top-9 bg-black/40"
-      contentClassName="fixed left-2 top-10 w-[min(560px,calc(100vw-1rem))] overflow-hidden rounded-md border border-border-strong bg-surface shadow-2xl shadow-black/40"
-    >
-      <CommandBody
-        search={search}
-        setSearch={setSearch}
-        active={visible}
-        onDone={hide}
-        escHint="close"
-      />
-    </Command.Dialog>
-  )
-}
-
-/** The command bar of an empty tab: always there, focused, ready for a command. */
-export function InlineCommandBar() {
-  const { open, initial, hide } = useCommandBar()
-  const [search, setSearch] = useState('')
+  const [selected, setSelected] = useState('')
   const input = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
-    input.current?.focus()
-  }, [])
-
-  // Ctrl+K, or typing while the focus is elsewhere, comes here instead of opening the pop-up.
-  useEffect(() => {
     if (!open) return
-    if (initial) setSearch((s) => s + initial)
+    if (initial) setSearch(initial)
     input.current?.focus()
+  }, [open, initial])
+
+  // Without a selection, the list selects its first item when it opens again.
+  useEffect(() => {
+    if (!open) setSelected('')
+  }, [open])
+
+  // The suggestions belong to one tab's panels, so they close when the tab changes.
+  useEffect(
+    () =>
+      useTabs.subscribe((s, before) => {
+        if (s.activeId !== before.activeId) hide()
+      }),
+    [hide],
+  )
+
+  // An empty tab starts with an empty, focused field.
+  useEffect(() => {
+    if (!emptyTabId) return
+    const focus = () => {
+      input.current?.focus()
+      hide() // last: focusing a field that still has its old text opens the suggestions
+    }
+    setSearch('')
+    focus()
+    // Again once a click on the tab is over, as that moves the focus to the tab.
+    const timer = setTimeout(() => {
+      if (document.activeElement !== input.current) focus()
+    })
+    return () => clearTimeout(timer)
+  }, [emptyTabId, hide])
+
+  const done = () => {
     hide()
-  }, [open, initial, hide])
+    setSearch('')
+    input.current?.blur()
+  }
 
   return (
     <Command
       label="Command"
       filter={filter}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') setSearch('')
-      }}
-      className="w-[min(640px,calc(100vw-2rem))] overflow-hidden rounded-md border border-border-strong bg-surface"
+      value={selected}
+      onValueChange={setSelected}
+      className="relative z-20 shrink-0"
     >
       <CommandBody
         search={search}
-        setSearch={setSearch}
-        active
-        onDone={hide}
-        escHint="clear"
+        setSearch={(value) => {
+          setSearch(value)
+          if (value && !open) show()
+        }}
+        active={open}
+        showSuggestions={open}
+        onDone={done}
         inputRef={input}
       />
     </Command>

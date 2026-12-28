@@ -1,6 +1,5 @@
 import { X } from 'lucide-react'
 import { getScreen } from '@/screens/registry'
-import { InlineCommandBar } from './CommandBar'
 import { SymbolEditor } from './SymbolEditor'
 import { type Panel, type PanelState, useTabs } from './tabsStore'
 
@@ -53,18 +52,12 @@ export function Workspace() {
   const tab = useTabs((s) => s.tabs.find((t) => t.id === s.activeId))
 
   if (!tab || tab.panels.length === 0) {
-    return (
-      <main className="flex min-h-0 flex-1 justify-center overflow-auto bg-surface px-4 pt-[12vh]">
-        <div>
-          {/* Keyed by tab, so each new tab starts with an empty, focused field. */}
-          <InlineCommandBar key={tab?.id} />
-        </div>
-      </main>
-    )
+    return <main className="min-h-0 flex-1 bg-surface" />
   }
 
   return (
-    <main className="grid min-h-0 flex-1 auto-rows-fr grid-cols-[repeat(auto-fit,minmax(min(420px,100%),1fr))] gap-px bg-border">
+    // Isolated, so nothing in a panel is drawn over the command bar's suggestions.
+    <main className="isolate grid min-h-0 flex-1 auto-rows-fr grid-cols-[repeat(auto-fit,minmax(min(420px,100%),1fr))] gap-px bg-border">
       {tab.panels.map((panel) => (
         <PanelFrame key={panel.id} panel={panel} />
       ))}
